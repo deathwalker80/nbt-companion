@@ -139,10 +139,10 @@ namespace NbtCompanion.UI
             return new ThemedCombo { Width = 220 };
         }
 
-        /// <summary>ListView with dark header (owner drawn) and dark scroll bars.</summary>
+        /// <summary>ListView with dark header (owner drawn), dark scroll bars and never the native horizontal bar.</summary>
         public static ListView List()
         {
-            var lv = new ListView
+            var lv = new ThemedListView
             {
                 View = View.Details,
                 FullRowSelect = true,
@@ -186,12 +186,39 @@ namespace NbtCompanion.UI
             // narrow (no horizontal scroll bar) and gets it back when it widens; the last column fills the rest,
             // so the header has no unpainted part on the right.
             int[]? design = null;
-            lv.Layout += (s, e) =>
+            bool fitting = false;
+            void Fit()
             {
-                if (lv.Columns.Count == 0)
+                if (fitting || lv.Columns.Count == 0)
                 {
                     return;
                 }
+                fitting = true;
+                try
+                {
+                    FitColumns();
+                }
+                finally
+                {
+                    fitting = false;
+                }
+            }
+            // a column dragged wider or narrower by hand keeps its width; the last one takes up the rest again
+            lv.ColumnWidthChanged += (s, e) =>
+            {
+                if (fitting || design == null || design.Length != lv.Columns.Count)
+                {
+                    return;
+                }
+                if (e.ColumnIndex < lv.Columns.Count - 1)
+                {
+                    design[e.ColumnIndex] = lv.Columns[e.ColumnIndex].Width;
+                }
+                Fit();
+            };
+            lv.Layout += (s, e) => Fit();
+            void FitColumns()
+            {
                 if (design == null || design.Length != lv.Columns.Count)
                 {
                     design = new int[lv.Columns.Count];
@@ -225,7 +252,7 @@ namespace NbtCompanion.UI
                 {
                     last.Width = lastWidth;
                 }
-            };
+            }
             return lv;
         }
     }

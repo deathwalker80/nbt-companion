@@ -50,6 +50,10 @@ namespace NbtCompanion.UI
         private ListView _lookList = null!;
         private TextBox _lookOut = null!;
         private Kit? _lookKit;
+        private CarRead? _carRead;
+        private Label _lookCar = null!;
+        private Label _lookDef = null!;
+        private Button _useDefault = null!;
 
         // env
         private TextBox _envBox = null!;
@@ -284,11 +288,13 @@ namespace NbtCompanion.UI
                 "Come funziona: lo script di Xayanix (scaricato da GitHub su questo PC, mai incluso nell'app perche' il suo repository non ha licenza) entra nella testata via HSFZ 6801, " +
                 "fa l'accesso di sicurezza livello 3 e riscrive /fs/sda0/opt/sys/etc/starter.cfg con OPT_DEBUG da STOP a RUN. Dopo il riavvio automatico (circa 50 s) sono aperti SSH 22, telnet 23 e qconn 8000 come root.\n" +
                 "Chiusura: riscrive lo starter.cfg di fabbrica (OPT_DEBUG STOP). Lasciare l'SSH aperto puo' far comparire il codice errore B7F8E5 (issue #190 di Sq00ky).\n" +
-                "Solo famiglia NBT-Evo 007.xxx, NON le 001_05x. Serve Python 3 su questo PC.",
+                "Solo famiglia NBT-Evo 007.xxx, NON le 001_05x. Serve Python 3 su questo PC.\n" +
+                SshRiskIt,
                 "How it works: Xayanix's script (downloaded from GitHub onto this PC, never bundled in the app because its repository has no licence) enters the head unit over HSFZ 6801, " +
                 "does security access level 3 and rewrites /fs/sda0/opt/sys/etc/starter.cfg with OPT_DEBUG from STOP to RUN. After the automatic reboot (about 50 s) SSH 22, telnet 23 and qconn 8000 are open as root.\n" +
                 "Closing: writes the factory starter.cfg back (OPT_DEBUG STOP). SSH left open can raise fault code B7F8E5 (Sq00ky's issue #190).\n" +
-                "NBT-Evo 007.xxx family only, NOT 001_05x. Python 3 is needed on this PC."), Theme.Body, Theme.Dim);
+                "NBT-Evo 007.xxx family only, NOT 001_05x. Python 3 is needed on this PC.\n" +
+                SshRiskEn), Theme.Body, Theme.Dim);
             notes.MaximumSize = new Size(880, 0);
             _bApprove = Act(L.T("Usa il commit nuovo", "Use the new commit"), DoApproveCommit);
             Control content = Grid((_lSshPort, 0), (_lPython, 0), (_lScript, 0), (notes, 0), (new Panel(), 100));
@@ -309,6 +315,22 @@ namespace NbtCompanion.UI
                 Act(L.T("Leggi modalita' energia", "Read energy mode"), DoReadModes),
                 _bApprove);
         }
+
+        /// <summary>
+        /// Known risk (Xayanix's issues #3 and #6, read 30/11/2026): the script puts some units in Flash mode, is refused and
+        /// leaves them on a black screen. The app cannot tell whether a unit was patched, so it says it before every run.
+        /// </summary>
+        private const string SshRiskIt =
+            "RISCHIO NOTO (issue #3 e #6 del repository di Xayanix): su alcune testate lo script porta la testata in modalita' Flash, viene rifiutato e la lascia a schermo nero. " +
+            "Secondo chi l'ha avuto succede sulle testate patchate con HUTOOL3 (FSC), non su quelle fatte con Feature Installer. L'app NON puo' verificare se la testata e' patchata: " +
+            "se lo e' con HUTOOL3, non aprire SSH con questo metodo. Chi e' rimasto a schermo nero ha ripreso la testata con un flash in E-Sys (BTLD, SWFL, CAFD) o con Feature Installer " +
+            "(su una G30, dopo il flash, CarPlay non c'era piu'); il 19/11 una BMW e' ripartita con riavvio forzato (tasto di accensione 30 s) e codifica della HU in E-Sys.";
+
+        private const string SshRiskEn =
+            "KNOWN RISK (issues #3 and #6 of Xayanix's repository): on some head units the script puts the unit in Flash mode, is refused and leaves it on a black screen. " +
+            "According to the people it happened to, it happens on units patched with HUTOOL3 (FSC), not on the ones done with Feature Installer. The app CANNOT check whether the unit is patched: " +
+            "if it is patched with HUTOOL3, do not open SSH with this method. People left on a black screen got the unit back with a flash in E-Sys (BTLD, SWFL, CAFD) or with Feature Installer " +
+            "(on a G30, after the flash, CarPlay was gone); on 19/11 a BMW came back with a forced reboot (power button 30 s) and coding of the HU in E-Sys.";
 
         private void DoSshCheck()
         {
@@ -378,9 +400,9 @@ namespace NbtCompanion.UI
         private void DoUnlock()
         {
             if (!ConfirmWord(L.T("Apertura SSH: lo script di Xayanix scrive starter.cfg (OPT_DEBUG RUN) direttamente sulla testata in funzione, senza firma. " +
-                    "Un file sbagliato o di un'altra versione puo' impedire l'avvio della testata. Solo NBT-Evo 007.xxx. Batteria carica o mantenitore collegato.",
+                    "Un file sbagliato o di un'altra versione puo' impedire l'avvio della testata. Solo NBT-Evo 007.xxx. Batteria carica o mantenitore collegato.\n\n" + SshRiskIt,
                     "Opening SSH: Xayanix's script writes starter.cfg (OPT_DEBUG RUN) directly to the running head unit, unsigned. " +
-                    "A wrong or mismatched file can stop the head unit from booting. NBT-Evo 007.xxx only. Charged battery or charger connected."),
+                    "A wrong or mismatched file can stop the head unit from booting. NBT-Evo 007.xxx only. Charged battery or charger connected.\n\n" + SshRiskEn),
                     L.T("SBLOCCA", "UNLOCK")))
             {
                 return;
@@ -390,8 +412,8 @@ namespace NbtCompanion.UI
 
         private void DoRevert()
         {
-            if (!ConfirmWord(L.T("Chiusura SSH: lo script di Xayanix riscrive lo starter.cfg di fabbrica (OPT_DEBUG STOP). Dopo il riavvio SSH, telnet e qconn sono chiusi.",
-                    "Closing SSH: Xayanix's script writes the factory starter.cfg back (OPT_DEBUG STOP). After the reboot SSH, telnet and qconn are closed."),
+            if (!ConfirmWord(L.T("Chiusura SSH: lo script di Xayanix riscrive lo starter.cfg di fabbrica (OPT_DEBUG STOP). Dopo il riavvio SSH, telnet e qconn sono chiusi.\n\n" + SshRiskIt,
+                    "Closing SSH: Xayanix's script writes the factory starter.cfg back (OPT_DEBUG STOP). After the reboot SSH, telnet and qconn are closed.\n\n" + SshRiskEn),
                     L.T("RIPRISTINA", "REVERT")))
             {
                 return;
@@ -428,8 +450,10 @@ namespace NbtCompanion.UI
             else if (m.EnergyNotNormal)
             {
                 Log.Write(L.T("ATTENZIONE: la testata e' in modalita' energia ", "WARNING: the head unit is in energy mode ") + m.EnergyMode!.Value.ToString("X2")
-                    + L.T(" (03 = Flash: schermo nero). Non rilanciare apertura o chiusura SSH. Il 19/11 una BMW rimasta cosi' e' ripartita con riavvio forzato (tasto di accensione 30 s) e codifica della HU in E-Sys.",
-                        " (03 = Flash: black screen). Do not run SSH open or close again. On 19/11 a BMW left like this came back with a forced reboot (power button 30 s) and coding of the HU in E-Sys."));
+                    + L.T(" (03 = Flash: schermo nero). Non rilanciare apertura o chiusura SSH. Il 19/11 una BMW rimasta cosi' e' ripartita con riavvio forzato (tasto di accensione 30 s) e codifica della HU in E-Sys; "
+                        + "nelle issue #3 e #6 di Xayanix altre testate sono state riprese con un flash in E-Sys (BTLD, SWFL, CAFD) o con Feature Installer.",
+                        " (03 = Flash: black screen). Do not run SSH open or close again. On 19/11 a BMW left like this came back with a forced reboot (power button 30 s) and coding of the HU in E-Sys; "
+                        + "in Xayanix's issues #3 and #6 other units were brought back with a flash in E-Sys (BTLD, SWFL, CAFD) or with Feature Installer."));
             }
             else
             {
@@ -608,6 +632,43 @@ namespace NbtCompanion.UI
                 Act(L.T("Ripristina precedente", "Restore previous"), DoRestorePrevious));
         }
 
+        /// <summary>Car for the NBT-AAD icons kept on the PC: brand of the HMI (or the one chosen) + software version; "" if not read.</summary>
+        private string AadCarKey()
+        {
+            string sw = _unit?.SwVersion ?? "";
+            if (sw.Length == 0)
+            {
+                return "";
+            }
+            string brand = _unit!.Brands.Count == 1 ? _unit.Brands[0] : (string?)_cbBrand.SelectedItem ?? _settings.Brand;
+            return CarImages.Key(brand, sw);
+        }
+
+        /// <summary>Before writing: the icons now in the car, the ones going in and the last change saved for this car.</summary>
+        private bool ConfirmAadIcons(IconPreview pv, string key)
+        {
+            var rows = new List<(string[] Texts, byte[]?[] Images, Color? Color)>();
+            foreach ((string Name, byte[]? Car, byte[]? Insert, byte[]? Saved, string Note) r in CarImages.IconRows(pv.OnUnit, pv.Chosen, pv.Saved))
+            {
+                bool changes = r.Insert == null || r.Car == null || !r.Car.SequenceEqual(r.Insert);
+                rows.Add((new[] { r.Name, "", "", "", r.Note }, new[] { null, r.Car, r.Insert, r.Saved, null }, changes ? Theme.Warn : (Color?)null));
+            }
+            string carState = pv.OnUnit == null ? L.T("in vettura il plugin NBT-AAD non c'e'", "no NBT-AAD plugin in the car")
+                : pv.OnUnit.SequenceEqual(pv.Release) ? L.T("in vettura ci sono le icone della release (non modificate)", "the car has the release icons (not changed)")
+                : L.T("in vettura le icone sono MODIFICATE (diverse da quelle della release)", "the icons in the car are CHANGED (different from the release ones)");
+            string intro = L.T("Icone di NBT-AAD: ", "NBT-AAD icons: ") + carState + ".\n"
+                + L.T("Da inserire: ", "To install: ") + pv.Source + ".\n"
+                + (key.Length == 0 ? L.T("Versione software non letta: l'ultima modifica non si salva per vettura.", "Software version not read: the last change is not saved per car.")
+                    : pv.Saved != null ? L.T("Ultima modifica salvata per " + key + ": " + pv.SavedDate + ".", "Last change saved for " + key + ": " + pv.SavedDate + ".")
+                    : L.T("Per " + key + " non c'e' ancora un'ultima modifica salvata: se le icone installate sono diverse da quelle della release, vengono salvate a fine installazione.",
+                        "For " + key + " no last change is saved yet: if the icons installed differ from the release ones, they are saved at the end of the install."))
+                + L.T("\nIn giallo le righe che cambiano in vettura. Nulla e' stato ancora scritto.", "\nIn yellow the rows that change in the car. Nothing has been written yet.");
+            return Thumbs.Dialog(this, L.T("Icone di NBT-AAD", "NBT-AAD icons"), intro,
+                new[] { (L.T("Icona", "Icon"), 300, false), (L.T("In vettura", "In the car"), 110, true), (L.T("Da inserire", "To install"), 110, true),
+                    (L.T("Ultima modifica salvata", "Last change saved"), 150, true), (L.T("Nota", "Note"), 330, false) },
+                rows, 72, L.T("Installa", "Install"), L.T("Annulla", "Cancel"));
+        }
+
         private GhRelease? SelectedRelease()
         {
             return _relList.SelectedItems.Count == 1 ? _relList.SelectedItems[0].Tag as GhRelease : null;
@@ -674,7 +735,9 @@ namespace NbtCompanion.UI
                 ColorIcons = _cColor.Checked,
                 MenuInConnected = _cMenu.Checked,
                 ColorIconsFile = _colorIconsFile,
+                CarKey = AadCarKey(),
             };
+            opt.ConfirmIcons = pv => Ui(() => ConfirmAadIcons(pv, opt.CarKey));
             _settings.KeepVersions = opt.KeepVersions;
             _settings.ColorIcons = opt.ColorIcons;
             _settings.MenuInConnected = opt.MenuInConnected;
@@ -822,7 +885,7 @@ namespace NbtCompanion.UI
             {
                 _settings.Brand = (string)_cbBrand.SelectedItem!;
                 _settings.Save();
-                FillLookList();
+                FillLookList(true);
             };
             _tLabel = Theme.TextBox();
             _tLabel.Width = 220;
@@ -834,14 +897,16 @@ namespace NbtCompanion.UI
             var browse = Theme.Button(L.T("Cartella immagini...", "Images folder..."));
             browse.Click += (s, e) =>
             {
-                using var d = new FolderBrowserDialog { Description = L.T("Cartella con le immagini (stessa struttura di images/ del kit: mini/..., bmw/..., common/...; per BMW M e BMW i la casella e' in bmw/id6l/widgetasset/CarLifePad/resources/)",
-                    "Folder with the images (same layout as the kit's images/: mini/..., bmw/..., common/...; for BMW M and BMW i the tile is in bmw/id6l/widgetasset/CarLifePad/resources/)") };
+                using var d = new FolderBrowserDialog { Description = L.T("Cartella con le immagini (stessa struttura di images/ del kit: mini/..., bmw/..., common/...; per BMW M e BMW i la casella e' in bmw/id6l/widgetasset/CarLifePad/resources/). " +
+                    "Immagine grande di Media/Radio, tutte le marche: images\\bmw\\id6l\\assetDB\\Domains\\content_preview\\cp_baidu_mono\\cp_baidu_mono.png (540 x 477, RGBA)",
+                    "Folder with the images (same layout as the kit's images/: mini/..., bmw/..., common/...; for BMW M and BMW i the tile is in bmw/id6l/widgetasset/CarLifePad/resources/). " +
+                    "Big Media/Radio picture, every brand: images\\bmw\\id6l\\assetDB\\Domains\\content_preview\\cp_baidu_mono\\cp_baidu_mono.png (540 x 477, RGBA)") };
                 if (d.ShowDialog(this) == DialogResult.OK)
                 {
                     _tImages.Text = d.SelectedPath;
                     _settings.MenuLookImages = d.SelectedPath;
                     _settings.Save();
-                    FillLookList();
+                    FillLookList(true);
                 }
             };
             var noImages = Theme.Button(L.T("Nessuna immagine", "No images"));
@@ -852,11 +917,19 @@ namespace NbtCompanion.UI
                 _settings.Save();
                 FillLookList();
             };
-            _lookList = Theme.List();
-            _lookList.Columns.Add(L.T("Immagine (percorso sotto /opt/hmi/ID5/data/ro)", "Image (path under /opt/hmi/ID5/data/ro)"), 560);
+            _lookList = Thumbs.List(56);
+            _lookList.Columns.Add(L.T("Immagine (percorso sotto /opt/hmi/ID5/data/ro)", "Image (path under /opt/hmi/ID5/data/ro)"), 430);
             _lookList.Columns.Add(L.T("Misura", "Size"), 110);
-            _lookList.Columns.Add(L.T("Tipo colore", "Colour type"), 110);
+            _lookList.Columns.Add(L.T("In vettura", "In the car"), 90);
+            _lookList.Columns.Add(L.T("Da inserire", "To install"), 90);
+            _lookList.Columns.Add(L.T("Stato", "State"), 260);
+            _lookList.DoubleClick += (s, e) => ShowLookRow();
             _lookOut = Output();
+            _lookCar = Theme.Label("", Theme.Body, Theme.Dim);
+            _lookCar.MaximumSize = new Size(900, 0);
+            _lookDef = Theme.Label("", Theme.Body, Theme.Dim);
+            _useDefault = Theme.Button(L.T("Usa le predefinite", "Use the defaults"));
+            _useDefault.Click += (s, e) => UseDefaultImages(false);
             var form = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Theme.Panel };
             form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -866,22 +939,41 @@ namespace NbtCompanion.UI
             form.Controls.Add(Row(_tLabel, Theme.Label(L.T("al posto di \"n. t. a. (ASIA)\" / \"CarLife\", in tutte le lingue", "instead of \"n. t. a. (ASIA)\" / \"CarLife\", in every language"), Theme.Small, Theme.Dim)), 1, 1);
             form.Controls.Add(FormLabel(L.T("Immagini", "Images")), 0, 2);
             form.Controls.Add(Row(_tImages, browse, noImages), 1, 2);
-            Control content = Grid((form, 0), (_lookList, 50), (_lookOut, 50));
+            form.Controls.Add(FormLabel(L.T("Predefinite", "Defaults")), 0, 3);
+            form.Controls.Add(Row(_useDefault, _lookDef), 1, 3);
+            form.Controls.Add(FormLabel(L.T("Testata", "Head unit")), 0, 4);
+            form.Controls.Add(_lookCar, 1, 4);
+            Control content = Grid((form, 0), (_lookList, 65), (_lookOut, 35));
             FillLookList();
             return Page(UnderDevelopment, Theme.Warn, L.T("Grafica della voce ex CarLife (aa-menu-look)", "Look of the former CarLife entry (aa-menu-look)"),
                 L.T("Cambia la voce CarLife che fa comparire la casella Android Auto (pagina 5): senza la casella la voce non si vede e non vedrai nessun cambiamento. " +
                     "Testi \"Android Auto\" e, se le indichi, le tue immagini PNG al posto di quelle CarLife (stessa larghezza e altezza dell'originale). " +
                     "Ogni file originale viene salvato una sola volta in /opt/aa/menu-look-backup; \"Ripristina originali\" li rimette tutti. Riavvio a mano. " +
                     "BMW M e BMW i: le immagini della casella vanno in bmw/id6l/widgetasset/CarLifePad/resources/, non in bmwm/ o bmwi/. " +
-                    "Per passare a un kit nuovo basta \"Applica\" con la stessa marca: riparte dalla copia di fabbrica, senza ripristino.",
+                    "Immagine grande a destra della voce in Media/Radio (il quadrato con la C), per tutte le marche: " +
+                    "images\\bmw\\id6l\\assetDB\\Domains\\content_preview\\cp_baidu_mono\\cp_baidu_mono.png, 540 x 477 RGBA (misura controllata qui sul PC). " +
+                    "Con la marca mini le immagini sotto images\\bmw\\ le installa solo il kit 2.3 o successivo; con mini e il kit 2.3 viene installato QUALSIASI PNG messo sotto images\\bmw\\ " +
+                    "(anche le tre immagini CarLifePad delle BMW, se le lasci li'). " +
+                    "Immagine di Media/Radio provata solo sulla MINI F60 (NBTevo_Y21432J, ID6 light); su BMW lo stesso file e' usato anche da altre anteprime e non e' provata. " +
+                    "Per passare a un kit nuovo basta \"Applica\" con la stessa marca: riparte dalla copia di fabbrica, senza ripristino. " +
+                    "NBT Companion non contiene immagini: i PNG da inserire (gli originali, il logo Android Auto o altri) li sceglie chi lo usa, in una cartella con la stessa struttura di images/ del kit. " +
+                    "\"Leggi la testata\" (sola lettura) dice se la casella c'e', mostra le immagini in vettura accanto a quelle da inserire e se sono originali o cambiate da un kit; " +
+                    "doppio clic su una riga per vederle grandi. Le immagini da inserire si salvano come predefinite per marca + versione software della testata e vengono riproposte alla testata uguale.",
                     "Changes the CarLife entry that the Android Auto tile brings up (page 5): without the tile the entry is not shown and you will see no change. " +
                     "\"Android Auto\" texts and, if you give them, your PNG images instead of the CarLife ones (same width and height as the original). " +
                     "Every original file is saved once in /opt/aa/menu-look-backup; \"Restore originals\" puts all of them back. Reboot by hand. " +
                     "BMW M and BMW i: the tile images go in bmw/id6l/widgetasset/CarLifePad/resources/, not in bmwm/ or bmwi/. " +
-                    "To move to a new kit just \"Apply\" with the same brand: it starts again from the factory copy, no restore needed."),
+                    "Big picture beside the entry in Media/Radio (the square with the C), every brand: " +
+                    "images\\bmw\\id6l\\assetDB\\Domains\\content_preview\\cp_baidu_mono\\cp_baidu_mono.png, 540 x 477 RGBA (size checked here on the PC). " +
+                    "With brand mini the images under images\\bmw\\ are installed only by kit 2.3 or newer; with mini and kit 2.3 ANY PNG put under images\\bmw\\ is installed " +
+                    "(the three BMW CarLifePad images too, if you leave them there). " +
+                    "Media/Radio picture tested only on the MINI F60 (NBTevo_Y21432J, ID6 light); on BMW the same file is used by other previews too and it is not tested. " +
+                    "To move to a new kit just \"Apply\" with the same brand: it starts again from the factory copy, no restore needed. " +
+                    "NBT Companion holds no images: the PNGs to install (the originals, the Android Auto logo or others) are chosen by whoever uses it, in a folder with the same layout as the kit's images/. " +
+                    "\"Read the head unit\" (read only) says whether the tile is there, shows the images in the car next to the ones to install and whether they are original or changed by a kit; " +
+                    "double-click a row to see them big. The images to install are saved as defaults for brand + head-unit software version and offered again for the same head unit."),
                 content,
-                Act(L.T("Elenca immagini della testata", "List head unit images"), () => LookRun(L.T("Immagini CarLife della testata", "Head unit CarLife images"),
-                    (k, b) => TileKits.LookList(_hu!, k, b))),
+                Act(L.T("Leggi la testata", "Read the head unit"), ReadCarImages),
                 Act(L.T("Applica testi e immagini", "Apply texts and images"), () =>
                 {
                     string label = _tLabel.Text;
@@ -897,8 +989,30 @@ namespace NbtCompanion.UI
                     _settings.MenuLookLabel = label.Trim();
                     _settings.Save();
                     string folder = _tImages.Text;
+                    string brandNow = (string?)_cbBrand.SelectedItem ?? "mini";
+                    Dictionary<string, byte[]> toInstall;
+                    try
+                    {
+                        // on the PC, before anything reaches the head unit: PNGs readable, known sizes (Media/Radio 540 x 477)
+                        toInstall = TileKits.CollectImages(folder, brandNow);
+                    }
+                    catch (StepException ex)
+                    {
+                        Warn(ex.Message);
+                        return;
+                    }
+                    // with the head unit read for this brand: sizes compared on the PC too
+                    List<LookRow> wrong = _carRead != null && _carRead.Brand == brandNow
+                        ? CarImages.BuildRows(_carRead, toInstall).Where(r => r.Blocking).ToList() : new List<LookRow>();
+                    if (wrong.Count > 0)
+                    {
+                        Warn(L.T("Queste immagini non hanno la misura di quelle in vettura: install.sh le rifiuterebbe. Non invio nulla.\n\n",
+                            "These images do not have the size of the ones in the car: install.sh would refuse them. Nothing is sent.\n\n")
+                            + string.Join("\n", wrong.Select(r => r.Rel + ": " + r.Note)));
+                        return;
+                    }
                     if (Confirm(L.T("Cambio i testi in \"", "Change the texts to \"") + label.Trim() + "\""
-                        + (_lookList.Items.Count > 0 ? L.T(" e ", " and ") + _lookList.Items.Count + L.T(" immagini", " images") : "")
+                        + (toInstall.Count > 0 ? L.T(" e ", " and ") + toInstall.Count + L.T(" immagini", " images") : "")
                         + L.T(" per la marca ", " for brand ") + _cbBrand.SelectedItem + L.T("? Gli originali vengono salvati sulla testata.", "? The originals are saved on the head unit.")))
                     {
                         LookRun(L.T("Testi e immagini ex CarLife", "Former CarLife texts and images"), (k, b) =>
@@ -916,8 +1030,19 @@ namespace NbtCompanion.UI
                             {
                                 throw new StepException(L.T("Annullato: casella non presente, non ho cambiato nulla.", "Cancelled: no tile, nothing changed."));
                             }
+                            List<string> ignored = TileKits.ImagesIgnoredByKit(folder, b, k.Version);
+                            if (ignored.Count > 0 && !Ui(() => Confirm(L.T(
+                                "Il kit aa-menu-look scaricato e' il " + (k.Version.Length > 0 ? k.Version : "?") + ": con la marca mini non legge images\\bmw\\, " +
+                                "quindi queste immagini NON verranno installate (richiedono il kit 2.3 o successivo):\n\n" + string.Join("\n", ignored) + "\n\n" +
+                                "Procedo con i testi e le altre immagini?",
+                                "The aa-menu-look kit downloaded is " + (k.Version.Length > 0 ? k.Version : "?") + ": with brand mini it does not read images\\bmw\\, " +
+                                "so these images will NOT be installed (they need kit 2.3 or newer):\n\n" + string.Join("\n", ignored) + "\n\n" +
+                                "Go on with the texts and the other images?"))))
+                            {
+                                throw new StepException(L.T("Annullato: immagini che richiedono il kit 2.3, non ho cambiato nulla.", "Cancelled: images that need kit 2.3, nothing changed."));
+                            }
                             return TileKits.LookInstall(_hu!, k, b, label, folder, tile);
-                        });
+                        }, () => OfferSaveDefaults(folder, brandNow, toInstall));
                     }
                 }, true),
                 Act(L.T("Ripristina originali", "Restore originals"), () =>
@@ -926,39 +1051,211 @@ namespace NbtCompanion.UI
                     {
                         LookRun(L.T("Ripristino degli originali", "Restore of the originals"), (k, b) => TileKits.LookRestore(_hu!, k));
                     }
-                }));
+                }),
+                Act(L.T("Salva come predefinite", "Save as defaults"), () => SaveDefaults(true)));
         }
 
-        private void FillLookList()
+        /// <summary>Brand + software version of the connected head unit for the defaults; empty if the version is not read.</summary>
+        private string LookKey()
+        {
+            string sw = _unit?.SwVersion ?? "";
+            return sw.Length > 0 ? CarImages.Key((string?)_cbBrand.SelectedItem ?? "mini", sw) : "";
+        }
+
+        /// <summary>READ ONLY: tile, images of the car with their state, copies of the kits; then the defaults of this car.</summary>
+        private void ReadCarImages()
+        {
+            string brand = (string?)_cbBrand.SelectedItem ?? "mini";
+            if (_hu != null && _hu.Connected && !_busy)
+            {
+                _afterTask = () => UseDefaultImages(true);
+            }
+            RunTask(L.T("Lettura delle immagini della testata", "Reading the head unit images"), () =>
+            {
+                CarRead car = CarImages.Read(_hu!, brand, _unit?.SwVersion ?? "");
+                Ui(() =>
+                {
+                    _carRead = car;
+                    _lookOut.Text = car.Summary().Replace("\n", "\r\n") + "\r\n" + L.T("Copia della lettura sul PC: ", "Copy of the read on the PC: ") + CarImages.ReadFolder(car.Key);
+                    FillLookList();
+                    return 0;
+                });
+            });
+        }
+
+        /// <summary>Points the images folder to the defaults of this car. ask: only offered (after a read), not forced.</summary>
+        private void UseDefaultImages(bool ask)
+        {
+            string key = LookKey();
+            int n = key.Length > 0 ? CarImages.DefaultCount(key) : 0;
+            if (n == 0)
+            {
+                if (!ask)
+                {
+                    Warn(key.Length == 0
+                        ? L.T("Prima collegati alla testata: le predefinite sono per marca + versione software.", "Connect to the head unit first: the defaults go by brand + software version.")
+                        : L.T("Nessuna immagine predefinita salvata per ", "No default images saved for ") + key + ".");
+                }
+                return;
+            }
+            string folder = CarImages.DefaultFolder(key);
+            if (string.Equals(_tImages.Text, folder, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (ask && !Confirm(L.T("Per questa vettura (" + key + ") ci sono " + n + " immagini predefinite salvate il " + CarImages.DefaultDate(key) + ". Le uso come immagini da inserire?",
+                "For this car (" + key + ") there are " + n + " default images saved on " + CarImages.DefaultDate(key) + ". Use them as the images to install?")))
+            {
+                return;
+            }
+            _tImages.Text = folder;
+            _settings.MenuLookImages = folder;
+            _settings.Save();
+            FillLookList(true);
+        }
+
+        /// <summary>After a successful apply: the images just installed become this car's defaults, if the user wants.</summary>
+        private void OfferSaveDefaults(string folder, string brand, Dictionary<string, byte[]> images)
+        {
+            string key = LookKey();
+            if (key.Length == 0 || images.Count == 0 || brand != ((string?)_cbBrand.SelectedItem ?? "mini")
+                || string.Equals(folder, CarImages.DefaultFolder(key), StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (Confirm(L.T("Salvo queste " + images.Count + " immagini come predefinite per " + key + ", da riproporre alla prossima testata uguale?",
+                "Save these " + images.Count + " images as defaults for " + key + ", to offer again for the next head unit of the same kind?")))
+            {
+                SaveDefaults(false, images);
+            }
+        }
+
+        private void SaveDefaults(bool ask, Dictionary<string, byte[]>? images = null)
+        {
+            string brand = (string?)_cbBrand.SelectedItem ?? "mini";
+            string key = LookKey();
+            if (key.Length == 0)
+            {
+                Warn(L.T("Prima collegati alla testata: le predefinite sono per marca + versione software.", "Connect to the head unit first: the defaults go by brand + software version."));
+                return;
+            }
+            try
+            {
+                images ??= TileKits.CollectImages(_tImages.Text, brand);
+                if (images.Count == 0)
+                {
+                    Warn(L.T("Nella cartella scelta non ci sono immagini da salvare.", "The chosen folder has no images to save."));
+                    return;
+                }
+                int old = CarImages.DefaultCount(key);
+                if (ask && !Confirm(L.T("Salvo " + images.Count + " immagini come predefinite per " + key + "?", "Save " + images.Count + " images as defaults for " + key + "?")
+                    + (old > 0 ? L.T(" Sostituiscono le " + old + " salvate il " + CarImages.DefaultDate(key) + ".", " They replace the " + old + " saved on " + CarImages.DefaultDate(key) + ".") : "")))
+                {
+                    return;
+                }
+                CarImages.SaveDefault(brand, _unit!.SwVersion, images);
+            }
+            catch (StepException ex)
+            {
+                Warn(ex.Message);
+                return;
+            }
+            catch (IOException ex)
+            {
+                Warn(L.T("Salvataggio non riuscito: ", "Save failed: ") + ex.Message);
+                return;
+            }
+            FillLookList();
+        }
+
+        /// <summary>Double click: the images of the row big, side by side (car, factory copy kept by a kit, to install).</summary>
+        private void ShowLookRow()
+        {
+            if (_lookList.SelectedItems.Count != 1 || _lookList.SelectedItems[0].Tag is not ThumbTag t || t.Data is not LookRow r)
+            {
+                return;
+            }
+            string intro = r.Rel + "\n" + (r.Car != null ? r.Car.StateText : L.T("testata non letta", "head unit not read")) + (r.Note.Length > 0 ? "\n" + r.Note : "");
+            Thumbs.Dialog(this, L.T("Immagine", "Image"), intro,
+                new[] { (L.T("In vettura", "In the car"), 330, true), (L.T("Copia di fabbrica (kit)", "Factory copy (kit)"), 330, true), (L.T("Da inserire", "To install"), 330, true) },
+                new List<(string[] Texts, byte[]?[] Images, Color? Color)> { (new string[3], new[] { r.Car?.Current, r.Car?.Factory, r.New }, null) },
+                320, "OK", null);
+        }
+
+        /// <summary>warn: the user has just chosen the folder or the brand, so a bad PNG is told at once, not only in the log.</summary>
+        private void FillLookList(bool warn = false)
         {
             if (_lookList == null || _lookList.IsDisposed)
             {
                 return;
             }
-            _lookList.Items.Clear();
+            Thumbs.Clear(_lookList);
             string brand = (string?)_cbBrand.SelectedItem ?? "mini";
+            CarRead? car = _carRead != null && _carRead.Brand == brand ? _carRead : null;
+            _lookCar.Text = car != null ? car.Summary()
+                : _carRead != null ? L.T("Lettura fatta per la marca " + _carRead.Brand + ": premi \"Leggi la testata\" per " + brand + ".", "Read done for brand " + _carRead.Brand + ": press \"Read the head unit\" for " + brand + ".")
+                : L.T("Non letta: \"Leggi la testata\" (sola lettura) mostra casella, immagini in vettura e se sono originali.", "Not read: \"Read the head unit\" (read only) shows the tile, the images in the car and whether they are original.");
+            string key = LookKey();
+            int def = key.Length > 0 ? CarImages.DefaultCount(key) : 0;
+            _lookDef.Text = key.Length == 0 ? L.T("collegati alla testata per vedere quelle di questa vettura", "connect to the head unit to see the ones of this car")
+                : def > 0 ? key + ": " + def + L.T(" immagini salvate il ", " images saved on ") + CarImages.DefaultDate(key)
+                    + (string.Equals(_tImages.Text, CarImages.DefaultFolder(key), StringComparison.OrdinalIgnoreCase) ? L.T(" (in uso)", " (in use)") : "")
+                : key + L.T(": nessuna salvata", ": none saved");
+            _useDefault.Enabled = def > 0;
+            Dictionary<string, byte[]> images;
             try
             {
-                foreach (KeyValuePair<string, byte[]> kv in TileKits.CollectImages(_tImages.Text, brand).OrderBy(k => k.Key, StringComparer.Ordinal))
-                {
-                    PngInfo? p = TileKits.ReadPng(kv.Value);
-                    _lookList.Items.Add(new ListViewItem(new[]
-                    {
-                        kv.Key.Substring("images/".Length),
-                        p != null ? p.Width + " x " + p.Height : "-",
-                        p != null ? p.ColorType + (p.ColorType == 6 ? " RGBA" : p.ColorType == 4 ? L.T(" grigio+alfa", " grey+alpha") : p.ColorType == 2 ? " RGB" : "") : "-",
-                    }));
-                }
+                images = TileKits.CollectImages(_tImages.Text, brand, _lookKit?.Version);
             }
             catch (StepException ex)
             {
                 Log.Write("ERRORE immagini: " + ex.Message);
+                if (warn)
+                {
+                    Warn(ex.Message);
+                }
+                images = new Dictionary<string, byte[]>();
             }
+            _lookList.BeginUpdate();
+            foreach (LookRow r in CarImages.BuildRows(car, images))
+            {
+                PngInfo? p = r.Car?.Info ?? r.NewInfo;
+                string state = r.Car != null ? r.Car.StateText : (car == null ? L.T("testata non letta", "head unit not read") : "-");
+                var it = new ListViewItem(new[]
+                {
+                    r.Rel,
+                    p != null ? p.Width + " x " + p.Height : "-",
+                    r.Car == null ? "-" : "",
+                    r.New == null ? "-" : "",
+                    state + (r.Note.Length > 0 ? " - " + r.Note : ""),
+                })
+                {
+                    ForeColor = r.Blocking ? Theme.Bad : r.Car != null && r.Car.State != CarImageState.Original && r.Car.State != CarImageState.NoKitCopy ? Theme.Warn : Theme.Text,
+                };
+                var tag = new ThumbTag { Data = r };
+                Image? a = r.Car != null ? Thumbs.Make(r.Car.Current, 56) : null;
+                Image? b = Thumbs.Make(r.New, 56);
+                if (a != null)
+                {
+                    tag.Images[2] = a;
+                }
+                if (b != null)
+                {
+                    tag.Images[3] = b;
+                }
+                it.Tag = tag;
+                _lookList.Items.Add(it);
+            }
+            _lookList.EndUpdate();
         }
 
-        private void LookRun(string title, Func<Kit, string, string> work)
+        private void LookRun(string title, Func<Kit, string, string> work, Action? after = null)
         {
             string brand = (string?)_cbBrand.SelectedItem ?? "mini";
+            if (after != null && _hu != null && _hu.Connected && !_busy)
+            {
+                _afterTask = after;
+            }
             RunTask(title, () =>
             {
                 _lookKit ??= TileKits.FetchLook();

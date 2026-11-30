@@ -57,6 +57,21 @@ namespace NbtCompanion.Core
         public bool MenuInConnected { get; set; } = true;
         /// <summary>Colour icons chosen by the user on the PC when neither the head unit nor the PC copy has them.</summary>
         public string ColorIconsFile { get; set; } = "";
+        /// <summary>Car (brand + software version, CarImages.Key) whose last icon change is kept on the PC; empty: none.</summary>
+        public string CarKey { get; set; } = "";
+        /// <summary>Shown the icons before anything is written; false stops the install.</summary>
+        public Func<IconPreview, bool>? ConfirmIcons { get; set; }
+    }
+
+    /// <summary>NBT-AAD icons before an install: in the car, in the release, the ones to install, the last change saved.</summary>
+    public sealed class IconPreview
+    {
+        public byte[]? OnUnit { get; set; }
+        public byte[] Release { get; set; } = Array.Empty<byte>();
+        public byte[] Chosen { get; set; } = Array.Empty<byte>();
+        public byte[]? Saved { get; set; }
+        public string SavedDate { get; set; } = "";
+        public string Source { get; set; } = "";
     }
 
     /// <summary>Install, update, restore of NBT-AAD on hu-omap. Same steps as Sq00ky's updating.md and 20-installa-aa.sh v3.</summary>
@@ -172,18 +187,25 @@ namespace NbtCompanion.Core
 
         /// <summary>
         /// Picks the Images zip to install: the colour icons are kept at every update (user rule). Order: the zip of
-        /// the plugin now on the head unit, unless it is the release's plain one; then the copy kept on this PC;
-        /// then the file chosen by the user. Without any of them the update stops.
+        /// the plugin now on the head unit, unless it is the release's plain one; then the last change saved for this
+        /// car (opt.CarKey); then the copy kept on this PC; then the file chosen by the user. Without any of them the
+        /// update stops.
         /// </summary>
         public static byte[] ChooseImages(HeadUnit hu, AadPackage pkg, InstallOptions opt)
         {
+            return ChooseImages(hu, pkg, opt, out _, out _);
+        }
+
+        private static byte[] ChooseImages(HeadUnit hu, AadPackage pkg, InstallOptions opt, out byte[]? onUnit, out string source)
+        {
             byte[] baseZip = pkg.Plugin["NbtAad_ALL_Images.zip"];
+            onUnit = hu.Download(HeadUnit.PluginDir + "/NbtAad_ALL_Images.zip");
             if (!opt.ColorIcons)
             {
+                source = L.T("quelle della release (scelta tua)", "the release ones (your choice)");
                 Log.Write("Icone: quelle della release (scelta dell'utente)");
                 return baseZip;
             }
-            byte[]? onUnit = hu.Download(HeadUnit.PluginDir + "/NbtAad_ALL_Images.zip");
             byte[]? onPc = File.Exists(AppPaths.ColorIconsFile) ? File.ReadAllBytes(AppPaths.ColorIconsFile) : null;
             if (onUnit != null && !onUnit.SequenceEqual(baseZip))
             {
@@ -192,11 +214,20 @@ namespace NbtCompanion.Core
                     File.WriteAllBytes(AppPaths.ColorIconsFile, onUnit);
                     Log.Write("Icone a colori della testata salvate sul PC: " + AppPaths.ColorIconsFile);
                 }
+                source = L.T("quelle a colori ora in vettura", "the colour ones now in the car");
                 Log.Write("Icone: quelle a colori del plugin attuale (" + Hash.Sha256(onUnit) + ")");
                 return onUnit;
             }
+            byte[]? onCar = CarImages.SavedAadIcons(opt.CarKey);
+            if (onCar != null && !onCar.SequenceEqual(baseZip))
+            {
+                source = L.T("l'ultima modifica salvata per questa vettura", "the last change saved for this car");
+                Log.Write("Icone: ultima modifica salvata per questa vettura (" + Hash.Sha256(onCar) + ")");
+                return onCar;
+            }
             if (onPc != null && !onPc.SequenceEqual(baseZip))
             {
+                source = L.T("la copia a colori conservata sul PC", "the colour copy kept on the PC");
                 Log.Write("Icone: copia a colori conservata sul PC (" + Hash.Sha256(onPc) + ")");
                 return onPc;
             }
@@ -211,6 +242,7 @@ namespace NbtCompanion.Core
                     }
                 }
                 File.WriteAllBytes(AppPaths.ColorIconsFile, chosen);
+                source = L.T("il file scelto: ", "the file chosen: ") + opt.ColorIconsFile;
                 Log.Write("Icone: file scelto dall'utente " + opt.ColorIconsFile + " (" + Hash.Sha256(chosen) + "), salvato sul PC");
                 return chosen;
             }
@@ -226,7 +258,23 @@ namespace NbtCompanion.Core
 
             // 1. files exactly as they will be on the head unit
             var files = new Dictionary<string, byte[]>(pkg.Plugin);
-            files["NbtAad_ALL_Images.zip"] = ChooseImages(hu, pkg, opt);
+            files["NbtAad_ALL_Images.zip"] = ChooseImages(hu, pkg, opt, out byte[]? iconsOnUnit, out string iconSource);
+            if (opt.ConfirmIcons != null)
+            {
+                var preview = new IconPreview
+                {
+                    OnUnit = iconsOnUnit,
+                    Release = pkg.Plugin["NbtAad_ALL_Images.zip"],
+                    Chosen = files["NbtAad_ALL_Images.zip"],
+                    Saved = CarImages.SavedAadIcons(opt.CarKey),
+                    SavedDate = CarImages.SavedAadIconsDate(opt.CarKey),
+                    Source = iconSource,
+                };
+                if (!opt.ConfirmIcons(preview))
+                {
+                    throw new StepException(L.T("Annullato dopo il controllo delle icone: non ho installato nulla.", "Cancelled after the icon check: nothing installed."));
+                }
+            }
             if (opt.MenuInConnected)
             {
                 files["NbtAad.xml"] = AadPackage.SetMenuState(pkg.Plugin["NbtAad.xml"], "50", out int changed);
@@ -304,6 +352,18 @@ namespace NbtCompanion.Core
                 }
             }
             hu.OmapShell("rm -rf " + NewDir, 30, null, true);
+            if (opt.CarKey.Length > 0 && !files["NbtAad_ALL_Images.zip"].SequenceEqual(pkg.Plugin["NbtAad_ALL_Images.zip"]))
+            {
+                // icons different from the release ones: kept as this car's last change, for the next install
+                try
+                {
+                    CarImages.SaveAadIcons(opt.CarKey, files["NbtAad_ALL_Images.zip"]);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Icone non salvate sul PC: " + ex.Message);
+                }
+            }
             Log.Write("NBT-AAD " + pkg.Build + " installato. Riavvia la testata a mano (tasto power 30 s).");
         }
 

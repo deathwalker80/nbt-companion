@@ -262,6 +262,36 @@ namespace NbtCompanion.UI
     }
 
     /// <summary>
+    /// ListView that never shows the native (light) horizontal scroll bar: the columns are fitted to the width by
+    /// Theme.List, and a bar left by a column dragged by hand, or by a width rounded differently, is taken away.
+    /// </summary>
+    public sealed class ThemedListView : ListView
+    {
+        private const int WmNcCalcSize = 0x0083;
+        private const int GwlStyle = -16;
+        private const int WsHScroll = 0x00100000;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmNcCalcSize)
+            {
+                int style = GetWindowLong(Handle, GwlStyle);
+                if ((style & WsHScroll) != 0)
+                {
+                    SetWindowLong(Handle, GwlStyle, style & ~WsHScroll);
+                }
+            }
+            base.WndProc(ref m);
+        }
+    }
+
+    /// <summary>
     /// Thin border around a field: grey, blue while the field has the focus. Multi-line text boxes, the log and the
     /// lists get the themed scroll bar: the native one is pushed outside a clipping panel (so it is never seen) and
     /// a drawn bar on the right follows and drives the field.

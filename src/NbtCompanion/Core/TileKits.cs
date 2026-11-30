@@ -13,6 +13,8 @@ namespace NbtCompanion.Core
     {
         public string Folder { get; set; } = "";
         public string ReleaseName { get; set; } = "";
+        /// <summary>aa-menu-look only: version written in the header of install.sh ("2", "2.2", "2.3"); empty if not found.</summary>
+        public string Version { get; set; } = "";
         public Dictionary<string, byte[]> Files { get; } = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
         public string OmapDir
@@ -50,9 +52,43 @@ namespace NbtCompanion.Core
 
         public static Kit FetchLook()
         {
-            // the kit has its own releases since 2.1 (aa-menu-look-2.1.zip, aa-menu-look-2.2.zip); v5 carries aa-menu-look-2.zip
-            byte[] zip = FetchZip(LookAsset, "aa-menu-look", out string label);
-            return LookFromZip(zip, label);
+            // the kit has its own releases since 2.1 (aa-menu-look-2.1.zip ... aa-menu-look-2.3.zip); v5 carries aa-menu-look-2.zip
+            (GhRelease Rel, GhAsset Asset)? pick = PickLook(GitHub.Releases(Repo));
+            if (pick == null)
+            {
+                throw new StepException(L.T("Nessuna release di " + Repo + " contiene il kit aa-menu-look", "No release of " + Repo + " has the kit aa-menu-look"));
+            }
+            byte[] zip = GitHub.DownloadAsset(pick.Value.Rel, pick.Value.Asset, false);
+            return LookFromZip(zip, pick.Value.Rel.Name + " / " + pick.Value.Asset.Name);
+        }
+
+        /// <summary>Version in an asset name: aa-menu-look-2.3.zip -> "2.3".</summary>
+        public static string LookAssetVersion(string assetName)
+        {
+            return LookAsset.IsMatch(assetName) ? assetName.Substring("aa-menu-look-".Length, assetName.Length - "aa-menu-look-".Length - ".zip".Length) : "";
+        }
+
+        /// <summary>
+        /// aa-menu-look kit with the highest version among the non-pre-releases (not the newest by date: a later release
+        /// could still carry an older aa-menu-look-2.zip); same version twice: the first in GitHub's order, the newest.
+        /// </summary>
+        public static (GhRelease Rel, GhAsset Asset)? PickLook(IEnumerable<GhRelease> releases)
+        {
+            (GhRelease Rel, GhAsset Asset)? best = null;
+            string bestVersion = "";
+            foreach (GhRelease rel in releases.Where(r => !r.Prerelease))
+            {
+                foreach (GhAsset a in rel.Assets.Where(x => LookAsset.IsMatch(x.Name)))
+                {
+                    string v = LookAssetVersion(a.Name);
+                    if (best == null || (VersionAtLeast(v, bestVersion) && !VersionAtLeast(bestVersion, v)))
+                    {
+                        best = (rel, a);
+                        bestVersion = v;
+                    }
+                }
+            }
+            return best;
         }
 
         /// <summary>Newest non-pre-release of the repository with that zip; checked with GitHub's SHA-256.</summary>
@@ -80,9 +116,40 @@ namespace NbtCompanion.Core
 
         public static Kit LookFromZip(byte[] zip, string label)
         {
-            return FromZip(zip, label, "aa-menu-look",
+            Kit kit = FromZip(zip, label, "aa-menu-look",
                 new[] { "aa-look", "aa-look.size", "install.sh", "restore.sh", "list-images.sh" },
                 new[] { "install.sh", "list-images.sh" }, StickLoopLook);
+            kit.Version = LookVersion(Encoding.UTF8.GetString(kit.Files["install.sh"]));
+            Log.Write("Kit " + kit.ReleaseName + ": aa-menu-look " + (kit.Version.Length > 0 ? kit.Version : L.T("versione non trovata in install.sh", "version not found in install.sh")));
+            return kit;
+        }
+
+        /// <summary>Version from the first line of install.sh: "# install.sh (aa-menu-look 2.3) - ...". Empty if not there.</summary>
+        public static string LookVersion(string installSh)
+        {
+            Match m = Regex.Match(installSh, @"^# install\.sh \(aa-menu-look (\d+(?:\.\d+)*)\)", RegexOptions.Multiline);
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        /// <summary>True if version v (dotted numbers, e.g. "2.3") is at least min; an empty or odd v is never enough.</summary>
+        public static bool VersionAtLeast(string v, string min)
+        {
+            if (!Regex.IsMatch(v ?? "", @"^\d{1,6}(\.\d{1,6})*$"))
+            {
+                return false;
+            }
+            int[] a = v!.Split('.').Select(int.Parse).ToArray();
+            int[] b = min.Split('.').Select(int.Parse).ToArray();
+            for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+            {
+                int x = i < a.Length ? a[i] : 0;
+                int y = i < b.Length ? b[i] : 0;
+                if (x != y)
+                {
+                    return x > y;
+                }
+            }
+            return true;
         }
 
         private static Kit FromZip(byte[] zip, string label, string folder, string[] required, string[] patch, string stickLoop)
@@ -290,13 +357,23 @@ namespace NbtCompanion.Core
             return new PngInfo { Width = w, Height = h, ColorType = b[25] };
         }
 
+        /// <summary>Big picture beside the former CarLife entry in Media/Radio: every brand, MINI included, reads it from bmw/.</summary>
+        public const string MediaPicture = "bmw/id6l/assetDB/Domains/content_preview/cp_baidu_mono/cp_baidu_mono.png";
+
+        /// <summary>Images whose size is known (factory file): checked on the PC, before anything is sent to the head unit.</summary>
+        private static readonly Dictionary<string, (int W, int H)> KnownSizes = new Dictionary<string, (int W, int H)>(StringComparer.Ordinal)
+        {
+            { MediaPicture, (540, 477) },
+        };
+
         /// <summary>
         /// PNGs from a PC folder that mirrors images/ of the kit (a folder "images" inside it is also accepted):
-        /// only &lt;brand&gt;/ and common/, and for bmwm and bmwi also bmw/ (the same folders install.sh 2.2 uses: on BMW M
-        /// the tile images are only in bmw/id6l/widgetasset/CarLifePad/resources/), only .png in lower case.
+        /// only the folders of ImageTops (the ones install.sh uses: on BMW M the tile images are only in
+        /// bmw/id6l/widgetasset/CarLifePad/resources/, the Media/Radio picture of every brand is in bmw/), only .png in
+        /// lower case. kitVersion: version of the kit that will install them; null = the newest kit known (2.3).
         /// Keys are "images/&lt;path&gt;".
         /// </summary>
-        public static Dictionary<string, byte[]> CollectImages(string folder, string brand)
+        public static Dictionary<string, byte[]> CollectImages(string folder, string brand, string? kitVersion = null)
         {
             var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
@@ -304,7 +381,7 @@ namespace NbtCompanion.Core
                 return map;
             }
             string root = Directory.Exists(Path.Combine(folder, "images")) ? Path.Combine(folder, "images") : folder;
-            foreach (string top in ImageTops(brand))
+            foreach (string top in ImageTops(brand, kitVersion))
             {
                 string d = Path.Combine(root, top);
                 if (!Directory.Exists(d))
@@ -325,16 +402,65 @@ namespace NbtCompanion.Core
                         throw new StepException(rel + L.T(": non e' un PNG.", ": not a PNG."));
                     }
                     Log.Write("immagine " + rel + ": " + info.Width + " x " + info.Height + ", tipo colore " + info.ColorType);
+                    if (KnownSizes.TryGetValue(rel, out (int W, int H) want) && (info.Width != want.W || info.Height != want.H))
+                    {
+                        throw new StepException(rel + L.T(" e' " + info.Width + " x " + info.Height + ": deve essere " + want.W + " x " + want.H
+                            + " come l'originale. Non ho inviato nulla alla testata.",
+                            " is " + info.Width + " x " + info.Height + ": it must be " + want.W + " x " + want.H
+                            + " like the original. Nothing was sent to the head unit."));
+                    }
                     map["images/" + rel] = data;
                 }
             }
             return map;
         }
 
-        /// <summary>Top folders of images/ used for a brand, in install.sh 2.2 order.</summary>
-        public static string[] ImageTops(string brand)
+        /// <summary>
+        /// Top folders of images/ used for a brand, in install.sh order: bmwm and bmwi also bmw/ (since 2.2), mini also
+        /// bmw/ only with kit 2.3 or newer (install.sh 2.2 ignores images/bmw/ for mini). kitVersion null = newest kit (2.3).
+        /// </summary>
+        public static string[] ImageTops(string brand, string? kitVersion = null)
         {
-            return brand == "bmwm" || brand == "bmwi" ? new[] { brand, "bmw", "common" } : new[] { brand, "common" };
+            if (brand == "bmwm" || brand == "bmwi")
+            {
+                return new[] { brand, "bmw", "common" };
+            }
+            if (brand == "mini" && (kitVersion == null || VersionAtLeast(kitVersion, "2.3")))
+            {
+                return new[] { brand, "bmw", "common" };
+            }
+            return new[] { brand, "common" };
+        }
+
+        /// <summary>
+        /// PNGs of the folder that the newest kit would install for this brand but the given kit ignores (mini with a
+        /// kit before 2.3: everything under images/bmw/, the Media/Radio picture included). Paths relative to images/.
+        /// </summary>
+        public static List<string> ImagesIgnoredByKit(string folder, string brand, string kitVersion)
+        {
+            var list = new List<string>();
+            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            {
+                return list;
+            }
+            string root = Directory.Exists(Path.Combine(folder, "images")) ? Path.Combine(folder, "images") : folder;
+            foreach (string top in ImageTops(brand).Except(ImageTops(brand, kitVersion)))
+            {
+                string d = Path.Combine(root, top);
+                if (!Directory.Exists(d))
+                {
+                    continue;
+                }
+                foreach (string f in Directory.GetFiles(d, "*.png", SearchOption.AllDirectories))
+                {
+                    if (f.EndsWith(".png", StringComparison.Ordinal))
+                    {
+                        list.Add(Path.GetRelativePath(root, f).Replace('\\', '/'));
+                    }
+                }
+            }
+            list.Sort(StringComparer.Ordinal);
+            return list;
         }
 
         public static string CheckLabel(string label)
@@ -346,14 +472,6 @@ namespace NbtCompanion.Core
                     "Invalid entry text: 1-40 characters, only letters, digits, spaces and . , ( ) + _ -"));
             }
             return l;
-        }
-
-        public static string LookList(HeadUnit hu, Kit kit, string brand)
-        {
-            Log.Section("aa-menu-look: immagini CarLife della testata (" + brand + ")");
-            TextDbInfo(hu);
-            Upload(hu, kit);
-            return RunKitScript(hu, kit, "list-images.sh", brand, 120);
         }
 
         /// <summary>
@@ -407,8 +525,13 @@ namespace NbtCompanion.Core
             Log.Section("aa-menu-look: testi e immagini (" + brand + ")");
             string l = CheckLabel(label);
             TextDbInfo(hu);
-            Dictionary<string, byte[]> images = CollectImages(imagesFolder, brand);
+            Dictionary<string, byte[]> images = CollectImages(imagesFolder, brand, kit.Version);
+            List<string> ignored = ImagesIgnoredByKit(imagesFolder, brand, kit.Version);
             Log.Write("Immagini da inviare: " + images.Count + (images.Count == 0 ? " (cambiano solo i testi)" : ""));
+            if (ignored.Count > 0)
+            {
+                Log.Write("Immagini NON installate dal kit " + kit.Version + " (serve il kit 2.3 o successivo): " + string.Join(", ", ignored));
+            }
             Upload(hu, kit, images);
             hu.RemountRw();
             string o = RunKitScript(hu, kit, "install.sh", brand + " \"" + l + "\"", 600);
@@ -416,13 +539,13 @@ namespace NbtCompanion.Core
             {
                 throw new StepException(L.T("aa-menu-look non completato (vedi log).", "aa-menu-look not completed (see the log)."));
             }
-            string summary = LookSummary(o, l, tilePresence);
+            string summary = LookSummary(o, l, tilePresence, ignored, kit.Version);
             Log.Write(summary);
             return o.TrimEnd() + "\n\n" + summary;
         }
 
         /// <summary>The outcome of install.sh in plain words: what changed, where the originals are, what to do next.</summary>
-        public static string LookSummary(string output, string label, string tilePresence)
+        public static string LookSummary(string output, string label, string tilePresence, List<string>? ignored = null, string kitVersion = "")
         {
             var changed = new List<string>();
             var same = new List<string>();
@@ -445,7 +568,7 @@ namespace NbtCompanion.Core
             {
                 sb.Append(L.T("nessun file cambiato sulla testata", "no file changed on the head unit"));
                 sb.Append(same.Count > 0 ? L.T(" (gia' a posto: ", " (already in place: ") + string.Join(", ", same) + ")." : ".");
-                return sb.ToString();
+                return sb.ToString() + IgnoredNote(ignored, kitVersion);
             }
             sb.Append(L.T("cambiati sulla testata ", "changed on the head unit ") + changed.Count + L.T(" file: ", " file(s): ") + string.Join(", ", changed.Distinct()) + ". ");
             sb.Append(L.T("Gli originali di fabbrica sono in /opt/aa/menu-look-backup (elenco in files.txt); \"Ripristina originali\" li rimette. ",
@@ -457,7 +580,18 @@ namespace NbtCompanion.Core
                 ? " (" + tilePresence + ")."
                 : L.T(": su questa testata la casella non risulta installata ne' in funzione, quindi dopo il riavvio non vedrai nessun cambiamento.",
                     ": on this head unit the tile is neither installed nor running, so after the reboot you will see no change."));
-            return sb.ToString();
+            return sb.ToString() + IgnoredNote(ignored, kitVersion);
+        }
+
+        private static string IgnoredNote(List<string>? ignored, string kitVersion)
+        {
+            if (ignored == null || ignored.Count == 0)
+            {
+                return "";
+            }
+            string v = kitVersion.Length > 0 ? kitVersion : "?";
+            return L.T(" NON INSTALLATE (con la marca mini il kit " + v + " non legge images/bmw/, queste immagini richiedono il kit 2.3 o successivo): ",
+                " NOT INSTALLED (with brand mini kit " + v + " does not read images/bmw/, these images need kit 2.3 or newer): ") + string.Join(", ", ignored) + ".";
         }
 
         public static string LookRestore(HeadUnit hu, Kit kit)

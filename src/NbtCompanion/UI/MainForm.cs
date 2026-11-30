@@ -544,20 +544,23 @@ namespace NbtCompanion.UI
                 StartPosition = FormStartPosition.CenterParent,
                 MinimizeBox = false,
                 MaximizeBox = false,
-                ClientSize = new Size(620, 300),
+                ClientSize = new Size(760, 300),
             };
             Theme.DarkTitleBar(f);
             var msg = Theme.Label(text + "\n\n" + L.T("Per confermare scrivi: ", "To confirm type: ") + word);
-            msg.MaximumSize = new Size(580, 0);
+            msg.MaximumSize = new Size(f.ClientSize.Width - 40, 0);
             msg.Location = new Point(20, 18);
+            // the field and the buttons go under the text, however long it is (the SSH warnings are several lines)
+            int textBottom = 18 + msg.GetPreferredSize(new Size(f.ClientSize.Width - 40, 0)).Height;
             var box = Theme.TextBox();
             box.Width = 220;
-            var boxFrame = new Frame(box) { Location = new Point(20, 196) };
+            var boxFrame = new Frame(box) { Location = new Point(20, Math.Max(196, textBottom + 16)) };
             var ok = Theme.Button(L.T("Conferma", "Confirm"), true);
-            ok.Location = new Point(20, 245);
+            ok.Location = new Point(20, boxFrame.Bottom + 15);
             ok.DialogResult = DialogResult.OK;
             var no = Theme.Button(L.T("Annulla", "Cancel"));
-            no.Location = new Point(160, 245);
+            no.Location = new Point(160, boxFrame.Bottom + 15);
+            f.ClientSize = new Size(f.ClientSize.Width, ok.Bottom + 20);
             no.DialogResult = DialogResult.Cancel;
             f.Controls.AddRange(new Control[] { msg, boxFrame, ok, no });
             f.AcceptButton = ok;
