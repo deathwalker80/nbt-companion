@@ -230,6 +230,9 @@ namespace NbtCompanion.UI
             AddNav(nav, "plus", "9", L.T("App NBT Plus", "NBT Plus apps"));
             AddNav(nav, "evo", "10", L.T("App NBT EVO", "NBT EVO apps"));
             AddNav(nav, "upd", "11", L.T("Aggiornamenti", "Updates"));
+            AddNav(nav, "cpw", "12", L.T("CarPlay via cavo", "Wired CarPlay"));
+            // 12 entries: at the default window size they do not all fit at 44 px, so they share the height (34-44 px)
+            nav.Resize += (s, e) => FitNav(nav);
             root.Controls.Add(nav, 0, 3);
 
             // page host
@@ -274,6 +277,7 @@ namespace NbtCompanion.UI
             _pages["plus"] = PagePlus();
             _pages["evo"] = PageEvo();
             _pages["upd"] = PageUpdates();
+            _pages["cpw"] = PageWiredCarPlay();
             ShowPage(_currentPage);
             RefreshState();
             ResumeLayout(true);
@@ -304,6 +308,24 @@ namespace NbtCompanion.UI
             b.Click += (s, e) => ShowPage(key);
             nav.Controls.Add(b);
             _navButtons.Add(b);
+        }
+
+        /// <summary>Gives the page entries the height the list has, between 34 and 44 px each.</summary>
+        private void FitNav(FlowLayoutPanel nav)
+        {
+            if (_navButtons.Count == 0)
+            {
+                return;
+            }
+            int free = nav.ClientSize.Height - nav.Padding.Vertical;
+            int h = Math.Max(34, Math.Min(44, free / _navButtons.Count - 4));
+            foreach (NavItem b in _navButtons)
+            {
+                if (b.Height != h)
+                {
+                    b.Height = h;
+                }
+            }
         }
 
         private void ShowPage(string key)

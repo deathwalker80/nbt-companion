@@ -18,15 +18,22 @@ namespace NbtCompanion.Core
 
         public string Tag { get; set; } = "";
         public byte[] Daemon { get; set; } = Array.Empty<byte>();
+        /// <summary>kombi-player (NBT-AAD v1.9.131 and later): the cluster / HUD map, in /opt/aa next to nbt-aad;
+        /// null when the release has none.</summary>
+        public byte[]? Player { get; set; }
         public Dictionary<string, byte[]> Plugin { get; } = new Dictionary<string, byte[]>();
         public string Build { get; set; } = "";
         public bool HasLicenseFlag { get; set; }
         public bool HasPfFlags { get; set; }
 
-        public static AadPackage FromRelease(string tag, byte[] daemon, byte[] releasesZip)
+        public static AadPackage FromRelease(string tag, byte[] daemon, byte[] releasesZip, byte[]? player = null)
         {
-            var p = new AadPackage { Tag = tag, Daemon = daemon };
+            var p = new AadPackage { Tag = tag, Daemon = daemon, Player = player };
             CheckQnxArmProgram(daemon, "nbt-aad");
+            if (player != null)
+            {
+                CheckQnxArmProgram(player, "kombi-player");
+            }
             p.Build = BuildOf(daemon);
             p.HasLicenseFlag = Contains(daemon, "--license");
             p.HasPfFlags = Contains(daemon, "nbt-aad --pf-install");
@@ -64,13 +71,14 @@ namespace NbtCompanion.Core
                 throw new StepException(L.T("NbtAad.xml: nessuna voce pluginApp trovata.", "NbtAad.xml: no pluginApp entry found."));
             }
             Log.Write("Pacchetto " + tag + ": nbt-aad " + daemon.Length + " byte, build " + (p.Build.Length > 0 ? p.Build : "(non scritta nel binario)")
-                + ", --license " + (p.HasLicenseFlag ? "si" : "no") + ", pf_aa integrato " + (p.HasPfFlags ? "si" : "no"));
+                + ", --license " + (p.HasLicenseFlag ? "si" : "no") + ", pf_aa integrato " + (p.HasPfFlags ? "si" : "no")
+                + ", kombi-player " + (player != null ? player.Length + " byte" : "non presente nella release"));
             return p;
         }
 
         public long TotalBytes
         {
-            get { return Daemon.Length + Plugin.Values.Sum(b => (long)b.Length); }
+            get { return Daemon.Length + (Player?.Length ?? 0) + Plugin.Values.Sum(b => (long)b.Length); }
         }
 
         /// <summary>

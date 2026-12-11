@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 
 namespace NbtCompanion.Core
@@ -49,23 +50,12 @@ namespace NbtCompanion.Core
         {
             var r = new HuModeReading();
             using var client = new TcpClient();
-            try
+            NetworkStream? s = Open(client, host, timeoutMs, out string error);
+            if (s == null)
             {
-                if (!client.ConnectAsync(host, Port).Wait(timeoutMs))
-                {
-                    r.EnergyText = r.StateText = L.T("nessuna connessione a ", "no connection to ") + host + ":" + Port;
-                    return r;
-                }
-            }
-            catch (Exception ex)
-            {
-                r.EnergyText = r.StateText = L.T("nessuna connessione a ", "no connection to ") + host + ":" + Port + " (" + Inner(ex).Message + ")";
+                r.EnergyText = r.StateText = error;
                 return r;
             }
-            client.NoDelay = true;
-            NetworkStream s = client.GetStream();
-            s.ReadTimeout = timeoutMs;
-            s.WriteTimeout = timeoutMs;
             r.EnergyMode = ReadByte(s, ReadEnergyMode, out string et);
             r.EnergyText = et;
             r.State = ReadByte(s, ReadState, out string st);
@@ -73,13 +63,52 @@ namespace NbtCompanion.Core
             return r;
         }
 
-        private static Exception Inner(Exception ex)
+        /// <summary>22 F101: BMW SVK (software and hardware units of the head unit, each with main.sub.patch version).</summary>
+        public static readonly byte[] ReadSvkRequest = { 0x22, 0xF1, 0x01 };
+
+        /// <summary>Read-only: sends 22 F101 and parses the answer. Never throws: Svk.Error tells what went wrong.</summary>
+        public static Svk ReadSvk(string host, int timeoutMs = 3000)
         {
-            return ex is AggregateException a && a.InnerException != null ? a.InnerException : ex;
+            using var client = new TcpClient();
+            NetworkStream? s = Open(client, host, timeoutMs, out string error);
+            if (s == null)
+            {
+                return new Svk { Error = error };
+            }
+            byte[]? data = ReadDid(s, ReadSvkRequest, out string text);
+            if (data == null)
+            {
+                return new Svk { Error = text };
+            }
+            return Svk.Parse(data);
         }
 
-        /// <summary>Sends one 22 xx xx and returns the first data byte of the positive answer, or null with the reason.</summary>
-        private static byte? ReadByte(NetworkStream s, byte[] request, out string text)
+        /// <summary>Connects to the HSFZ port; null with the reason when it cannot.</summary>
+        private static NetworkStream? Open(TcpClient client, string host, int timeoutMs, out string error)
+        {
+            try
+            {
+                if (!client.ConnectAsync(host, Port).Wait(timeoutMs))
+                {
+                    error = L.T("nessuna connessione a ", "no connection to ") + host + ":" + Port;
+                    return null;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = L.T("nessuna connessione a ", "no connection to ") + host + ":" + Port + " (" + Inner(ex).Message + ")";
+                return null;
+            }
+            error = "";
+            client.NoDelay = true;
+            NetworkStream s = client.GetStream();
+            s.ReadTimeout = timeoutMs;
+            s.WriteTimeout = timeoutMs;
+            return s;
+        }
+
+        /// <summary>Sends one 22 xx xx and returns the data after "62 xx xx", or null with the reason.</summary>
+        private static byte[]? ReadDid(NetworkStream s, byte[] request, out string text)
         {
             if (request.Length != 3 || request[0] != 0x22)
             {
@@ -94,24 +123,22 @@ namespace NbtCompanion.Core
                     byte[] uds = ReceiveUds(s, out ushort control);
                     if (control == 0x0002 || uds.Length == 0 || uds[0] == 0x7E)
                     {
-                        continue; // ack of our own request, or a tester-present answer
+                        continue;
                     }
-                    string hex = BitConverter.ToString(uds).Replace("-", " ");
                     if (uds.Length >= 3 && uds[0] == 0x7F && uds[2] == 0x78)
                     {
-                        continue; // response pending
+                        continue;
                     }
-                    if (uds.Length >= 4 && uds[0] == 0x62 && uds[1] == request[1] && uds[2] == request[2])
+                    if (uds.Length >= 3 && uds[0] == 0x62 && uds[1] == request[1] && uds[2] == request[2])
                     {
-                        text = uds[3].ToString("X2") + " (" + hex + ")";
-                        return uds[3];
+                        text = "";
+                        return uds.AsSpan(3).ToArray();
                     }
                     if (uds.Length >= 3 && uds[0] == 0x7F && uds[1] == 0x22)
                     {
-                        text = L.T("rifiutato, NRC ", "refused, NRC ") + uds[2].ToString("X2") + " (" + hex + ")";
+                        text = L.T("rifiutato, NRC ", "refused, NRC ") + uds[2].ToString("X2") + " (" + BitConverter.ToString(uds).Replace("-", " ") + ")";
                         return null;
                     }
-                    // an answer to something else: keep waiting for ours
                 }
                 text = L.T("nessuna risposta", "no answer");
                 return null;
@@ -121,6 +148,29 @@ namespace NbtCompanion.Core
                 text = L.T("errore: ", "error: ") + Inner(ex).Message;
                 return null;
             }
+        }
+
+        private static Exception Inner(Exception ex)
+        {
+            return ex is AggregateException a && a.InnerException != null ? a.InnerException : ex;
+        }
+
+        /// <summary>Sends one 22 xx xx and returns the first data byte of the positive answer, or null with the reason.</summary>
+        private static byte? ReadByte(NetworkStream s, byte[] request, out string text)
+        {
+            byte[]? data = ReadDid(s, request, out text);
+            if (data == null)
+            {
+                return null;
+            }
+            if (data.Length == 0)
+            {
+                text = L.T("risposta senza dati", "answer without data");
+                return null;
+            }
+            byte[] uds = new byte[] { 0x62, request[1], request[2] }.Concat(data).ToArray();
+            text = data[0].ToString("X2") + " (" + BitConverter.ToString(uds).Replace("-", " ") + ")";
+            return data[0];
         }
 
         public static byte[] Frame(byte[] uds)

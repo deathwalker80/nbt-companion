@@ -288,12 +288,14 @@ namespace NbtCompanion.UI
                 "Come funziona: lo script di Xayanix (scaricato da GitHub su questo PC, mai incluso nell'app perche' il suo repository non ha licenza) entra nella testata via HSFZ 6801, " +
                 "fa l'accesso di sicurezza livello 3 e riscrive /fs/sda0/opt/sys/etc/starter.cfg con OPT_DEBUG da STOP a RUN. Dopo il riavvio automatico (circa 50 s) sono aperti SSH 22, telnet 23 e qconn 8000 come root.\n" +
                 "Chiusura: riscrive lo starter.cfg di fabbrica (OPT_DEBUG STOP). Lasciare l'SSH aperto puo' far comparire il codice errore B7F8E5 (issue #190 di Sq00ky).\n" +
-                "Solo famiglia NBT-Evo 007.xxx, NON le 001_05x. Serve Python 3 su questo PC.\n" +
+                "Solo famiglia NBT-Evo 007.xxx, NON le 001_05x: prima di lanciare lo script l'app legge la SVK della testata (22 F101, sola lettura), si rifiuta sulle 001_05x " +
+                "e, se non riesce a capirlo, lo dice e chiede. Serve Python 3 su questo PC.\n" +
                 SshRiskIt,
                 "How it works: Xayanix's script (downloaded from GitHub onto this PC, never bundled in the app because its repository has no licence) enters the head unit over HSFZ 6801, " +
                 "does security access level 3 and rewrites /fs/sda0/opt/sys/etc/starter.cfg with OPT_DEBUG from STOP to RUN. After the automatic reboot (about 50 s) SSH 22, telnet 23 and qconn 8000 are open as root.\n" +
                 "Closing: writes the factory starter.cfg back (OPT_DEBUG STOP). SSH left open can raise fault code B7F8E5 (Sq00ky's issue #190).\n" +
-                "NBT-Evo 007.xxx family only, NOT 001_05x. Python 3 is needed on this PC.\n" +
+                "NBT-Evo 007.xxx family only, NOT 001_05x: before starting the script the app reads the head unit's SVK (22 F101, read only), refuses on 001_05x " +
+                "and, when it cannot tell, says so and asks. Python 3 is needed on this PC.\n" +
                 SshRiskEn), Theme.Body, Theme.Dim);
             notes.MaximumSize = new Size(880, 0);
             _bApprove = Act(L.T("Usa il commit nuovo", "Use the new commit"), DoApproveCommit);
@@ -313,6 +315,7 @@ namespace NbtCompanion.UI
                 Act(L.T("Apri SSH", "Open SSH"), DoUnlock, true),
                 Act(L.T("Chiudi SSH", "Close SSH"), DoRevert),
                 Act(L.T("Leggi modalita' energia", "Read energy mode"), DoReadModes),
+                Act(L.T("Leggi versione software", "Read software version"), DoReadSvk),
                 _bApprove);
         }
 
@@ -324,13 +327,15 @@ namespace NbtCompanion.UI
             "RISCHIO NOTO (issue #3 e #6 del repository di Xayanix): su alcune testate lo script porta la testata in modalita' Flash, viene rifiutato e la lascia a schermo nero. " +
             "Secondo chi l'ha avuto succede sulle testate patchate con HUTOOL3 (FSC), non su quelle fatte con Feature Installer. L'app NON puo' verificare se la testata e' patchata: " +
             "se lo e' con HUTOOL3, non aprire SSH con questo metodo. Chi e' rimasto a schermo nero ha ripreso la testata con un flash in E-Sys (BTLD, SWFL, CAFD) o con Feature Installer " +
-            "(su una G30, dopo il flash, CarPlay non c'era piu'); il 19/11 una BMW e' ripartita con riavvio forzato (tasto di accensione 30 s) e codifica della HU in E-Sys.";
+            "(su una G30, dopo il flash, CarPlay non c'era piu'); il 19/11 una BMW e' ripartita con riavvio forzato (tasto di accensione 30 s) e codifica della HU in E-Sys. " +
+            "Nella issue #7 (\"Don't use it, it will BRICK your iDrive\") un altro utente riporta testata bloccata: schermo nero e tasti senza risposta.";
 
         private const string SshRiskEn =
             "KNOWN RISK (issues #3 and #6 of Xayanix's repository): on some head units the script puts the unit in Flash mode, is refused and leaves it on a black screen. " +
             "According to the people it happened to, it happens on units patched with HUTOOL3 (FSC), not on the ones done with Feature Installer. The app CANNOT check whether the unit is patched: " +
             "if it is patched with HUTOOL3, do not open SSH with this method. People left on a black screen got the unit back with a flash in E-Sys (BTLD, SWFL, CAFD) or with Feature Installer " +
-            "(on a G30, after the flash, CarPlay was gone); on 19/11 a BMW came back with a forced reboot (power button 30 s) and coding of the HU in E-Sys.";
+            "(on a G30, after the flash, CarPlay was gone); on 19/11 a BMW came back with a forced reboot (power button 30 s) and coding of the HU in E-Sys. " +
+            "In issue #7 (\"Don't use it, it will BRICK your iDrive\") another user reports a frozen unit: black screen and dead buttons.";
 
         private void DoSshCheck()
         {
@@ -437,6 +442,23 @@ namespace NbtCompanion.UI
             }, false);
         }
 
+        /// <summary>Read-only: SVK (22 F101) of the head unit over HSFZ and the software family the app takes from it.</summary>
+        private void DoReadSvk()
+        {
+            RunTask(L.T("Lettura della versione software (SVK)", "Software version reading (SVK)"), () =>
+            {
+                if (DiagNet.LinkLocalAddresses().Count == 0)
+                {
+                    throw new StepException(L.T("Nessuna scheda di rete con indirizzo 169.254.x.x.", "No network adapter with a 169.254.x.x address."));
+                }
+                DiscoveryResult disc = DiagNet.Discover(3000)
+                    ?? throw new StepException(L.T("Il gateway non risponde all'annuncio HSFZ (6811): non so a chi chiedere.",
+                        "The gateway does not answer the HSFZ announcement (6811): nobody to ask."));
+                Log.Write(L.T("Sola lettura via HSFZ ", "Read only over HSFZ ") + disc.Gateway + ":" + Hsfz.Port + " (22 F101)");
+                Log.Write(Hsfz.ReadSvk(disc.Gateway).Report().TrimEnd());
+            }, false);
+        }
+
         /// <summary>Reads and logs the modes; warns in plain words when the head unit is not in the normal energy mode.</summary>
         private HuModeReading ReportModes(string gateway)
         {
@@ -486,6 +508,25 @@ namespace NbtCompanion.UI
                 // The answer to the 6811 broadcast can be stopped by the Windows firewall. The script does its own
                 // discovery and falls back to 169.254.199.99; without a head unit it stops before writing (ABORTED).
                 Log.Write("Annuncio HSFZ (6811) senza risposta (firewall di Windows?): lo script di Xayanix cerca la testata da solo, poi prova 169.254.199.99");
+            }
+            // Xayanix: "Do NOT flash onto a 001_05x unit (different starter.cfg)"; his script cannot read the build. The app
+            // reads the SVK (22 F101, read only) and refuses on 001_05x; when it cannot tell, it says so and asks.
+            Svk svk = gateway != null ? Hsfz.ReadSvk(gateway) : new Svk { Error = L.T("gateway HSFZ non noto", "HSFZ gateway unknown") };
+            Log.Write(svk.Report().TrimEnd());
+            if (svk.Family == SvkFamily.Evo001_05x)
+            {
+                throw new StepException(L.T("La testata ha software 001_05x: lo script di Xayanix scrive lo starter.cfg della famiglia 007 e su questa testata ne impedirebbe l'avvio. Non lancio lo script, non scrivo nulla.",
+                    "The head unit runs 001_05x software: Xayanix's script writes the starter.cfg of the 007 family, which would stop this unit from booting. The script is not started, nothing is written."));
+            }
+            if (svk.Family == SvkFamily.Unknown && !Ui(() => Confirm(L.T(
+                    "Versione software della testata non verificata (" + svk.FamilyText + ").\n\n" +
+                    "Lo script di Xayanix vale solo per la famiglia NBT-Evo 007.xxx: su una 001_05x lo starter.cfg sbagliato impedisce l'avvio della testata. " +
+                    "Procedi solo se sai che la testata e' 007.xxx (E-Sys o ISTA). Procedo?",
+                    "Software version of the head unit not checked (" + svk.FamilyText + ").\n\n" +
+                    "Xayanix's script is only for the NBT-Evo 007.xxx family: on a 001_05x the wrong starter.cfg stops the head unit from booting. " +
+                    "Go on only if you know the unit is 007.xxx (E-Sys or ISTA). Go on?"))))
+            {
+                throw new StepException(L.T("Annullato: versione software non verificata, non scrivo nulla.", "Cancelled: software version not checked, nothing written."));
             }
             // 19/11: "open" was run on a BMW whose SSH was already open; the script put the unit in Flash mode, was
             // refused at step 4, and the unit stayed on a black screen. Opening an open SSH is never needed.
@@ -629,7 +670,47 @@ namespace NbtCompanion.UI
                 Act(L.T("Leggi installata", "Read installed"), () => RunTask(L.T("Lettura di NBT-AAD installato", "Reading installed NBT-AAD"),
                     () => _installed = AadInstaller.ReadInstalled(_hu!, _releases, ShaToRelease()))),
                 Act(L.T("Installa selezionata", "Install selected"), DoInstall, true),
-                Act(L.T("Ripristina precedente", "Restore previous"), DoRestorePrevious));
+                Act(L.T("Ripristina precedente", "Restore previous"), DoRestorePrevious),
+                Act(L.T("Marca dell'auto", "Car manufacturer"), DoVehicle));
+        }
+
+        /// <summary>NBT-AAD's "Car manufacturer" (/var/opt/aa/vehicle) from the brand of the HMI, after reading it and asking.</summary>
+        private void DoVehicle()
+        {
+            string brand = _unit != null && _unit.Brands.Count == 1 ? _unit.Brands[0] : (string?)_cbBrand.SelectedItem ?? _settings.Brand;
+            string want = AadInstaller.VehicleFor(brand);
+            if (want.Length == 0)
+            {
+                Warn(L.T("Nessuna marca di NBT-AAD per \"" + brand + "\".", "No NBT-AAD vehicle for \"" + brand + "\"."));
+                return;
+            }
+            RunTask(L.T("Marca dell'auto in NBT-AAD", "Car manufacturer in NBT-AAD"), () =>
+            {
+                AadInstaller.VehicleState now = AadInstaller.ReadVehicle(_hu!);
+                Log.Write("Marca dell'HMI: " + brand + " -> NBT-AAD: " + want + ". Ora: " + now.Text);
+                if (now.File == want && now.Env.Length == 0)
+                {
+                    Log.Write("Gia' impostata: non scrivo nulla.");
+                    return;
+                }
+                bool ok = Ui(() => Confirm(L.T(
+                    "NBT-AAD, Car manufacturer (" + AadInstaller.VehicleFile + "):\n\nOra: " + now.Text + "\nDa impostare: " + want + " (marca dell'HMI: " + brand + ")\n\n"
+                        + "E' la stessa voce della pagina Settings di NBT-AAD in iDrive (da NBT-AAD v1.9.112). Dalla v1.9.123 serve anche al nome Wi-Fi Direct di riserva "
+                        + "(DIRECT-03- + marca + ultime 5 cifre del telaio). Vale dal prossimo avvio di nbt-aad."
+                        + (now.Env.Length > 0 ? "\n\nAttenzione: NBT_VEHICLE=" + now.Env + " in nbt-aad.env vince sul file: va tolto dalla pagina 7 per usare questa scelta." : "")
+                        + "\n\nScrivo?",
+                    "NBT-AAD, Car manufacturer (" + AadInstaller.VehicleFile + "):\n\nNow: " + now.Text + "\nTo set: " + want + " (brand of the HMI: " + brand + ")\n\n"
+                        + "It is the same entry as NBT-AAD's Settings page in iDrive (from NBT-AAD v1.9.112). From v1.9.123 it also names the fallback Wi-Fi Direct group "
+                        + "(DIRECT-03- + brand + last 5 characters of the VIN). It applies from the next start of nbt-aad."
+                        + (now.Env.Length > 0 ? "\n\nNote: NBT_VEHICLE=" + now.Env + " in nbt-aad.env wins over the file: remove it on page 7 to use this choice." : "")
+                        + "\n\nWrite it?")));
+                if (!ok)
+                {
+                    Log.Write("Annullato: non ho scritto nulla.");
+                    return;
+                }
+                AadInstaller.WriteVehicle(_hu!, want);
+            });
         }
 
         /// <summary>Car for the NBT-AAD icons kept on the PC: brand of the HMI (or the one chosen) + software version; "" if not read.</summary>
@@ -724,6 +805,7 @@ namespace NbtCompanion.UI
         {
             GhAsset? daemon = rel.Asset("nbt-aad");
             GhAsset? zip = rel.Asset("Releases.zip") ?? rel.Asset("release.zip");
+            GhAsset? player = rel.Asset("kombi-player");
             if (daemon == null || zip == null)
             {
                 Warn(L.T("Questa pubblicazione non ha nbt-aad e Releases.zip.", "This release has no nbt-aad and Releases.zip."));
@@ -745,7 +827,10 @@ namespace NbtCompanion.UI
             string text = L.T("Installo ", "Install ") + rel.Name + " (" + rel.Tag + (rel.Prerelease ? ", pre-release" : "") + ")\n\n"
                 + L.T("Versioni sulla testata dopo l'installazione: ", "Versions on the head unit after the install: ") + opt.KeepVersions + "\n"
                 + L.T("Icone: ", "Icons: ") + (opt.ColorIcons ? L.T("a colori", "colour") : L.T("quelle della release", "the release ones")) + "\n"
-                + L.T("Voci: ", "Entries: ") + (opt.MenuInConnected ? "MINI Connected / ConnectedDrive" : "Media/Radio") + "\n\n"
+                + L.T("Voci: ", "Entries: ") + (opt.MenuInConnected ? "MINI Connected / ConnectedDrive" : "Media/Radio") + "\n"
+                + "kombi-player: " + (player != null
+                    ? L.T("si (mappa su quadro e HUD, in /opt/aa accanto a nbt-aad)", "yes (map in the cluster and HUD, in /opt/aa next to nbt-aad)")
+                    : L.T("non presente in questa release", "not in this release")) + "\n\n"
                 + L.T("nbt-aad viene fermato. Procedo?", "nbt-aad gets stopped. Go on?");
             if (!Confirm(text))
             {
@@ -755,7 +840,8 @@ namespace NbtCompanion.UI
             {
                 byte[] d = GitHub.DownloadAsset(rel, daemon, false);
                 byte[] z = GitHub.DownloadAsset(rel, zip, false);
-                AadPackage pkg = AadPackage.FromRelease(rel.Tag, d, z);
+                byte[]? k = player != null ? GitHub.DownloadAsset(rel, player, false) : null;
+                AadPackage pkg = AadPackage.FromRelease(rel.Tag, d, z, k);
                 AadInstaller.Install(_hu!, pkg, opt);
                 _installed = AadInstaller.ReadInstalled(_hu!, _releases, ShaToRelease());
             });

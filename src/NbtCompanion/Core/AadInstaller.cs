@@ -21,6 +21,12 @@ namespace NbtCompanion.Core
         public string OldBuild { get; set; } = "";
         public bool EnvPresent { get; set; }
 
+        /// <summary>kombi-player next to the installed nbt-aad (NBT-AAD v1.9.131 and later).</summary>
+        public bool PlayerPresent { get; set; }
+        public string PlayerSha { get; set; } = "";
+        /// <summary>Plain words on kombi-player against the installed release; "" when nothing to say (older release, none on the unit).</summary>
+        public string PlayerText { get; set; } = "";
+
         /// <summary>Installed as an NBTApps package (executable nbt-aad in the package app dir, NBT-AAD #216).</summary>
         public bool Package { get; set; }
 
@@ -45,6 +51,10 @@ namespace NbtCompanion.Core
             if (HandToo)
             {
                 v += L.T(" + copia a mano in /opt/aa", " + hand copy in /opt/aa");
+            }
+            if (PlayerText.Length > 0)
+            {
+                v += "; " + PlayerText;
             }
             return v;
         }
@@ -141,6 +151,14 @@ namespace NbtCompanion.Core
                     s.ReleaseName = rn;
                 }
             }
+            byte[]? player = hu.Download((s.Package ? PkgAppDir : HeadUnit.AaDir) + "/kombi-player");
+            if (player != null)
+            {
+                s.PlayerPresent = true;
+                s.PlayerSha = Hash.Sha256(player);
+            }
+            GhRelease? rel = releases?.FirstOrDefault(r => s.DaemonPresent && r.Asset("nbt-aad")?.Sha256 == s.DaemonSha);
+            s.PlayerText = PlayerTextFor(s, rel?.Asset("kombi-player"));
             byte[]? xml = hu.Download(HeadUnit.PluginDir + "/NbtAad.xml");
             if (xml != null)
             {
@@ -163,6 +181,31 @@ namespace NbtCompanion.Core
             Log.Write("Installato: " + s.Summary() + "; precedente conservata: " + (s.OldDaemon ? (s.OldBuild.Length > 0 ? s.OldBuild : "si") : "no")
                 + "; menu: " + string.Join(", ", s.Menu.Select(m => m.Text + " -> " + AadPackage.MenuStateName(m.StateId))));
             return s;
+        }
+
+        /// <summary>kombi-player in plain words: against the release asset of the installed nbt-aad when GitHub has it.</summary>
+        public static string PlayerTextFor(InstalledAad s, GhAsset? releasePlayer)
+        {
+            if (!s.DaemonPresent)
+            {
+                return "";
+            }
+            if (releasePlayer == null)
+            {
+                return s.PlayerPresent ? "kombi-player " + L.T("presente", "present") : "";
+            }
+            if (!s.PlayerPresent)
+            {
+                return L.T("kombi-player MANCA (la release lo prevede: niente mappa su quadro e HUD)",
+                    "kombi-player MISSING (the release has it: no map in the cluster and HUD)");
+            }
+            if (releasePlayer.Sha256.Length == 0)
+            {
+                return "kombi-player " + L.T("presente (GitHub non pubblica lo SHA-256 per il confronto)", "present (GitHub publishes no SHA-256 to compare)");
+            }
+            return releasePlayer.Sha256 == s.PlayerSha
+                ? "kombi-player " + L.T("uguale alla release", "same as the release")
+                : L.T("kombi-player DIVERSO da quello della release", "kombi-player DIFFERENT from the release one");
         }
 
         /// <summary>Free kilobytes on /fs/sda0 of hu-omap from "df -k"; -1 if not readable.</summary>
@@ -305,6 +348,10 @@ namespace NbtCompanion.Core
             // 3. copy to omap RAM, each file read back and compared
             hu.OmapShell("rm -rf " + NewDir + " && mkdir -p " + NewDir + "/Releases", 30);
             hu.Upload(pkg.Daemon, NewDir + "/nbt-aad");
+            if (pkg.Player != null)
+            {
+                hu.Upload(pkg.Player, NewDir + "/kombi-player");
+            }
             foreach (string f in AadPackage.PluginFiles)
             {
                 hu.Upload(files[f], NewDir + "/Releases/" + f);
@@ -330,14 +377,14 @@ namespace NbtCompanion.Core
 
             // 5. swap on the head unit
             hu.RemountRw();
-            CmdResult job = hu.RunOmapScript("install-aad.sh", InstallScript(pkg.Daemon.Length, files), "", 180);
+            CmdResult job = hu.RunOmapScript("install-aad.sh", InstallScript(pkg.Daemon.Length, files, pkg.Player?.Length ?? -1), "", 180);
             if (!job.Text.Contains("NBTC-RESULT: OK"))
             {
                 throw new StepException(L.T("Installazione non completata: ", "Install not completed: ") + LastError(job));
             }
 
             // 6. what is now on the head unit, byte for byte
-            VerifyInstalled(hu, pkg.Daemon, files);
+            VerifyInstalled(hu, pkg.Daemon, files, pkg.Player);
 
             // 7. firewall rule (pf_aa built into nbt-aad)
             PfCheck(hu, pkg.HasPfFlags);
@@ -367,7 +414,7 @@ namespace NbtCompanion.Core
             Log.Write("NBT-AAD " + pkg.Build + " installato. Riavvia la testata a mano (tasto power 30 s).");
         }
 
-        private static void VerifyInstalled(HeadUnit hu, byte[] daemon, Dictionary<string, byte[]> files)
+        private static void VerifyInstalled(HeadUnit hu, byte[] daemon, Dictionary<string, byte[]> files, byte[]? player)
         {
             byte[]? d = hu.Download(HeadUnit.AaDir + "/nbt-aad");
             if (d == null || !d.SequenceEqual(daemon))
@@ -383,7 +430,142 @@ namespace NbtCompanion.Core
                     throw new StepException(L.T("Verifica fallita su ", "Check failed on ") + f + L.T(". Usa \"Ripristina precedente\".", ". Use \"Restore previous\"."));
                 }
             }
-            Log.Write("Verifica: i 6 file sulla testata sono identici a quelli preparati (SHA-256)");
+            byte[]? k = hu.Download(HeadUnit.AaDir + "/kombi-player");
+            if (player != null ? (k == null || !k.SequenceEqual(player)) : k != null)
+            {
+                throw new StepException(player != null
+                    ? L.T("Verifica fallita: /opt/aa/kombi-player non e' quello scaricato. Usa \"Ripristina precedente\".",
+                        "Check failed: /opt/aa/kombi-player is not the downloaded one. Use \"Restore previous\".")
+                    : L.T("Verifica fallita: /opt/aa/kombi-player c'e' ancora, ma questa release non lo ha.",
+                        "Check failed: /opt/aa/kombi-player is still there, but this release has none."));
+            }
+            Log.Write("Verifica: i " + (player != null ? 7 : 6) + " file sulla testata sono identici a quelli preparati (SHA-256)"
+                + (player != null ? "" : "; kombi-player non presente nella release, nessuno in /opt/aa"));
+        }
+
+        /// <summary>NBT-AAD from v1.9.123 (#329): "Uninstall PF Rules" in iDrive leaves this marker in the conf dir (/opt/aa on
+        /// a hand install) and nbt-aad no longer installs the rules by itself; "nbt-aad --pf-install" deletes it.</summary>
+        public const string PfAutoOff = "/opt/aa/pf-auto.off";
+
+        /// <summary>NBT-AAD from v1.9.123: an automatic install of the rules failed; nbt-aad waits for Install PF Rules.</summary>
+        public const string PfAutoFailed = "/opt/aa/pf-auto.failed";
+
+        /// <summary>Why the rules must be left as they are, or "" when the Companion may check and install them.
+        /// Reads the markers and nbt-aad.env (NBT_PF_AUTO=0) as NBT-AAD's own pfAutoInstall() does.</summary>
+        public static string PfUserChoice(HeadUnit hu)
+        {
+            CmdResult r = hu.OmapShell("if [ -e " + PfAutoOff + " ]; then echo NBTC-PF-OFF; fi; if [ -e " + PfAutoFailed
+                + " ]; then echo NBTC-PF-FAILED; fi; if [ -f " + HeadUnit.AaDir + "/nbt-aad.env ]; then grep NBT_PF_AUTO= "
+                + HeadUnit.AaDir + "/nbt-aad.env; fi", 30, null, true);
+            return PfUserChoiceFrom(r.Text);
+        }
+
+        /// <summary>Parses the output of the PfUserChoice probe (kept apart for the tests).</summary>
+        public static string PfUserChoiceFrom(string text)
+        {
+            if (text.Contains("NBTC-PF-OFF"))
+            {
+                return L.T("le regole sono state tolte da iDrive (Uninstall PF Rules, " + PfAutoOff + ")",
+                    "the rules were removed from iDrive (Uninstall PF Rules, " + PfAutoOff + ")");
+            }
+            Match m = Regex.Match(text, @"^NBT_PF_AUTO=\s*""?\s*(\S*?)\s*""?\s*$", RegexOptions.Multiline);
+            if (m.Success && m.Groups[1].Value == "0")
+            {
+                return L.T("in nbt-aad.env c'e' NBT_PF_AUTO=0", "nbt-aad.env has NBT_PF_AUTO=0");
+            }
+            if (text.Contains("NBTC-PF-FAILED"))
+            {
+                return L.T("un'installazione automatica di nbt-aad e' fallita (" + PfAutoFailed + "): si riprova da iDrive con Install PF Rules",
+                    "an automatic install by nbt-aad failed (" + PfAutoFailed + "): try again from iDrive with Install PF Rules");
+            }
+            return "";
+        }
+
+        /// <summary>NBT-AAD "Car manufacturer" (rhmiapp-96, from v1.9.112): /var/opt/aa/vehicle on a hand install,
+        /// auto|bmw|toyota|mini|rollsroyce, read at start; NBT_VEHICLE in nbt-aad.env wins over it. From v1.9.123 it also
+        /// names the derived Wi-Fi Direct group (DIRECT-03- + brand + last 5 of the VIN).</summary>
+        public const string VehicleFile = HandDataDir + "/vehicle";
+
+        public static readonly string[] VehicleValues = { "auto", "bmw", "toyota", "mini", "rollsroyce" };
+
+        /// <summary>NBT-AAD's vehicle for a brand of the HMI (TileKits.Brands); "" when there is none.</summary>
+        public static string VehicleFor(string brand)
+        {
+            switch ((brand ?? "").Trim().ToLowerInvariant())
+            {
+                case "mini":
+                    return "mini";
+                case "bmw":
+                case "bmwm":
+                case "bmwi":
+                    return "bmw";
+                default:
+                    return "";
+            }
+        }
+
+        /// <summary>What NBT-AAD will use as vehicle: the file, and NBT_VEHICLE of nbt-aad.env when set.</summary>
+        public sealed class VehicleState
+        {
+            /// <summary>Content of /var/opt/aa/vehicle; "" when the file is missing (NBT-AAD: auto).</summary>
+            public string File { get; set; } = "";
+            /// <summary>NBT_VEHICLE of nbt-aad.env; "" when not set.</summary>
+            public string Env { get; set; } = "";
+            public string Text
+            {
+                get
+                {
+                    string f = File.Length > 0 ? File : L.T("non impostata (auto)", "not set (auto)");
+                    return Env.Length > 0
+                        ? L.T("vehicle " + f + ", ma in nbt-aad.env NBT_VEHICLE=" + Env + " vince", "vehicle " + f + ", but NBT_VEHICLE=" + Env + " in nbt-aad.env wins")
+                        : "vehicle " + f;
+                }
+            }
+        }
+
+        /// <summary>Reads the vehicle choice (read-only).</summary>
+        public static VehicleState ReadVehicle(HeadUnit hu)
+        {
+            CmdResult r = hu.OmapShell("if [ -f " + VehicleFile + " ]; then echo NBTC-VEH-BEGIN; cat " + VehicleFile + "; echo; echo NBTC-VEH-END; fi; if [ -f "
+                + HeadUnit.AaDir + "/nbt-aad.env ]; then grep NBT_VEHICLE= " + HeadUnit.AaDir + "/nbt-aad.env; fi", 30, null, true);
+            return VehicleFrom(r.Text);
+        }
+
+        /// <summary>Parses the output of ReadVehicle (kept apart for the tests).</summary>
+        public static VehicleState VehicleFrom(string text)
+        {
+            var s = new VehicleState();
+            Match f = Regex.Match(text, @"NBTC-VEH-BEGIN\r?\n\s*(\S*)[\s\S]*?NBTC-VEH-END");
+            if (f.Success)
+            {
+                s.File = f.Groups[1].Value.Trim();
+            }
+            Match e = Regex.Match(text, @"^NBT_VEHICLE=\s*""?\s*(\S*?)\s*""?\s*$", RegexOptions.Multiline);
+            if (e.Success)
+            {
+                s.Env = e.Groups[1].Value;
+            }
+            return s;
+        }
+
+        /// <summary>Writes the vehicle choice as NBT-AAD's iDrive Settings page does, then reads it back.</summary>
+        public static void WriteVehicle(HeadUnit hu, string value)
+        {
+            if (!VehicleValues.Contains(value))
+            {
+                throw new StepException(L.T("Marca non valida per NBT-AAD: ", "Not a valid NBT-AAD vehicle: ") + value);
+            }
+            Log.Section("Marca dell'auto in NBT-AAD");
+            VehicleState before = ReadVehicle(hu);
+            Log.Write("Prima: " + before.Text);
+            CmdResult w = hu.OmapShell("mkdir -p " + HandDataDir + " && echo " + value + " > " + VehicleFile + " && echo NBTC-VEH-OK", 30);
+            VehicleState after = ReadVehicle(hu);
+            if (!w.Text.Contains("NBTC-VEH-OK") || after.File != value)
+            {
+                throw new StepException(L.T("Scrittura di " + VehicleFile + " non riuscita (letto: \"" + after.File + "\").",
+                    "Writing " + VehicleFile + " failed (read back: \"" + after.File + "\")."));
+            }
+            Log.Write("Dopo: " + after.Text + ". Vale dal prossimo avvio di nbt-aad (riavvio della testata o Restart da iDrive).");
         }
 
         public static void PfCheck(HeadUnit hu, bool hasPf)
@@ -391,6 +573,13 @@ namespace NbtCompanion.Core
             if (!hasPf)
             {
                 Log.Write("Regola firewall: questo nbt-aad non ha pf_aa integrato (--pf-check): controllo saltato");
+                return;
+            }
+            string choice = PfUserChoice(hu);
+            if (choice.Length > 0)
+            {
+                // the Companion's --pf-install would delete pf-auto.off and undo the driver's choice: leave it alone
+                Log.Write("Regola firewall: non la tocco, " + choice);
                 return;
             }
             int rc = PfRun(hu, "--pf-check");
@@ -552,9 +741,18 @@ namespace NbtCompanion.Core
             "    sleep 1\n" +
             "  done\n" +
             "  echo \"OK: nbt-aad not running\"\n" +
+            "  pidin | grep kombi-player | while read p r; do kill $p 2>/dev/null; done\n" +
+            "  n=0\n" +
+            "  while pidin | grep kombi-player >/dev/null; do\n" +
+            "    n=$((n+1))\n" +
+            "    if [ $n -gt 15 ]; then fail \"kombi-player still running after 15 s\"; fi\n" +
+            "    sleep 1\n" +
+            "  done\n" +
             "}\n";
 
-        public static string InstallScript(int daemonSize, Dictionary<string, byte[]> files)
+        /// <summary>playerSize: size of the new kombi-player, -1 when the release has none. The kombi-player in use always
+        /// goes to kombi-player.old with the rest of the version, so nbt-aad, plugin and kombi-player stay one set.</summary>
+        public static string InstallScript(int daemonSize, Dictionary<string, byte[]> files, int playerSize = -1)
         {
             var sb = new StringBuilder();
             sb.Append("#!/bin/sh\n# NBT Companion - install nbt-aad (hu-omap)\n");
@@ -565,6 +763,10 @@ namespace NbtCompanion.Core
             sb.Append("  if [ \"$(size \"$1\")\" != \"$2\" ]; then fail \"$1 is $(size \"$1\") bytes, expected $2\"; fi\n");
             sb.Append("}\n");
             sb.Append("check $K/nbt-aad " + daemonSize + "\n");
+            if (playerSize >= 0)
+            {
+                sb.Append("check $K/kombi-player " + playerSize + "\n");
+            }
             foreach (string f in AadPackage.PluginFiles)
             {
                 sb.Append("check $K/Releases/" + f + " " + files[f].Length + "\n");
@@ -573,7 +775,7 @@ namespace NbtCompanion.Core
             sb.Append("if [ ! -d $A ]; then mkdir /fs/sda0/opt/aa 2>/dev/null; fi\n");
             sb.Append("if [ ! -d $A ]; then fail \"cannot create $A\"; fi\n");
             sb.Append("stop_aad\n");
-            sb.Append("OLDBIN=0\nOLDPLG=0\n");
+            sb.Append("OLDBIN=0\nOLDPLG=0\nOLDKP=0\n");
             sb.Append("if [ -f $A/nbt-aad ]; then\n");
             sb.Append("  rm -f $A/nbt-aad.old\n");
             sb.Append("  mv $A/nbt-aad $A/nbt-aad.old || fail \"cannot rename $A/nbt-aad\"\n");
@@ -587,19 +789,38 @@ namespace NbtCompanion.Core
             sb.Append("  fi\n");
             sb.Append("  OLDPLG=1\n  echo \"OK: plugin -> $A/NbtAad.old\"\n");
             sb.Append("fi\n");
+            sb.Append("rm -f $A/kombi-player.old\n");
+            sb.Append("if [ -f $A/kombi-player ]; then\n");
+            sb.Append("  if ! mv $A/kombi-player $A/kombi-player.old; then\n");
+            sb.Append("    if [ $OLDPLG = 1 ]; then mv $A/NbtAad.old $P; fi\n");
+            sb.Append("    if [ $OLDBIN = 1 ]; then mv $A/nbt-aad.old $A/nbt-aad; fi\n");
+            sb.Append("    fail \"cannot rename $A/kombi-player (nothing changed)\"\n");
+            sb.Append("  fi\n");
+            sb.Append("  OLDKP=1\n  echo \"OK: kombi-player -> kombi-player.old\"\n");
+            sb.Append("fi\n");
             sb.Append("undo() {\n");
-            sb.Append("  rm -f $A/nbt-aad\n  rm -rf $P\n");
+            sb.Append("  rm -f $A/nbt-aad $A/kombi-player\n  rm -rf $P\n");
             sb.Append("  if [ $OLDBIN = 1 ]; then mv $A/nbt-aad.old $A/nbt-aad; fi\n");
             sb.Append("  if [ $OLDPLG = 1 ]; then mv $A/NbtAad.old $P; fi\n");
+            sb.Append("  if [ $OLDKP = 1 ]; then mv $A/kombi-player.old $A/kombi-player; fi\n");
             sb.Append("  fail \"$1 (previous version put back)\"\n");
             sb.Append("}\n");
             sb.Append("cp $K/nbt-aad $A/nbt-aad || undo \"copy of nbt-aad failed\"\n");
             sb.Append("chmod 755 $A/nbt-aad || undo \"chmod of nbt-aad failed\"\n");
+            if (playerSize >= 0)
+            {
+                sb.Append("cp $K/kombi-player $A/kombi-player || undo \"copy of kombi-player failed\"\n");
+                sb.Append("chmod 755 $A/kombi-player || undo \"chmod of kombi-player failed\"\n");
+            }
             sb.Append("mkdir -p $P || undo \"cannot create $P\"\n");
             sb.Append("for f in " + string.Join(" ", AadPackage.PluginFiles) + "; do\n");
             sb.Append("  cp $K/Releases/$f $P/$f || undo \"copy of $f failed\"\n");
             sb.Append("done\n");
             sb.Append("if [ \"$(size $A/nbt-aad)\" != \"" + daemonSize + "\" ]; then undo \"wrong size of $A/nbt-aad\"; fi\n");
+            if (playerSize >= 0)
+            {
+                sb.Append("if [ \"$(size $A/kombi-player)\" != \"" + playerSize + "\" ]; then undo \"wrong size of $A/kombi-player\"; fi\n");
+            }
             foreach (string f in AadPackage.PluginFiles)
             {
                 sb.Append("if [ \"$(size $P/" + f + ")\" != \"" + files[f].Length + "\" ]; then undo \"wrong size of " + f + "\"; fi\n");
@@ -618,7 +839,7 @@ namespace NbtCompanion.Core
             sb.Append("if [ ! -d $A/NbtAad.old ]; then fail \"no previous plugin ($A/NbtAad.old)\"; fi\n");
             sb.Append("if [ ! -f $A/nbt-aad ]; then fail \"no current nbt-aad\"; fi\n");
             sb.Append("if [ ! -d $P ]; then fail \"no current plugin\"; fi\n");
-            sb.Append("rm -f $A/nbt-aad.swap\nrm -rf $A/NbtAad.swap\n");
+            sb.Append("rm -f $A/nbt-aad.swap $A/kombi-player.swap\nrm -rf $A/NbtAad.swap\n");
             sb.Append("stop_aad\n");
             sb.Append("mv $A/nbt-aad $A/nbt-aad.swap || fail \"cannot rename nbt-aad\"\n");
             sb.Append("if ! mv $A/nbt-aad.old $A/nbt-aad; then mv $A/nbt-aad.swap $A/nbt-aad; fail \"cannot move nbt-aad.old\"; fi\n");
@@ -634,7 +855,21 @@ namespace NbtCompanion.Core
             sb.Append("  fail \"cannot move NbtAad.old (everything put back)\"\n");
             sb.Append("fi\n");
             sb.Append("mv $A/NbtAad.swap $A/NbtAad.old || fail \"cannot rename NbtAad.swap\"\n");
+            sb.Append("echo \"OK: plugin swapped\"\n");
+            sb.Append("KC=0\nKO=0\n");
+            sb.Append("if [ -f $A/kombi-player ]; then KC=1; fi\n");
+            sb.Append("if [ -f $A/kombi-player.old ]; then KO=1; fi\n");
+            sb.Append("if [ $KC = 1 ]; then mv $A/kombi-player $A/kombi-player.swap || fail \"cannot rename kombi-player (nbt-aad and plugin already swapped)\"; fi\n");
+            sb.Append("if [ $KO = 1 ]; then\n");
+            sb.Append("  if ! mv $A/kombi-player.old $A/kombi-player; then\n");
+            sb.Append("    if [ $KC = 1 ]; then mv $A/kombi-player.swap $A/kombi-player; fi\n");
+            sb.Append("    fail \"cannot move kombi-player.old (nbt-aad and plugin already swapped)\"\n");
+            sb.Append("  fi\n");
+            sb.Append("fi\n");
+            sb.Append("if [ $KC = 1 ]; then mv $A/kombi-player.swap $A/kombi-player.old || fail \"cannot rename kombi-player.swap\"; fi\n");
+            sb.Append("if [ $KC = 1 ] || [ $KO = 1 ]; then echo \"OK: kombi-player swapped\"; fi\n");
             sb.Append("chmod 755 $A/nbt-aad\n");
+            sb.Append("if [ -f $A/kombi-player ]; then chmod 755 $A/kombi-player; fi\n");
             sb.Append("ls -l $A/ $P/\n");
             sb.Append("echo \"NBTC-RESULT: OK\"\n");
             return sb.ToString();
@@ -647,6 +882,7 @@ namespace NbtCompanion.Core
             sb.Append(Common);
             sb.Append("rm -f $A/nbt-aad.old || fail \"cannot remove nbt-aad.old\"\n");
             sb.Append("rm -rf $A/NbtAad.old || fail \"cannot remove NbtAad.old\"\n");
+            sb.Append("rm -f $A/kombi-player.old || fail \"cannot remove kombi-player.old\"\n");
             sb.Append("echo \"OK: previous version removed\"\n");
             sb.Append("echo \"NBTC-RESULT: OK\"\n");
             return sb.ToString();
