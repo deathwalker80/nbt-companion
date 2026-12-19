@@ -16,7 +16,7 @@ namespace NbtCompanion.UI
         private Panel PageWiredCarPlay()
         {
             _cpwVerdict = Theme.Label("", Theme.Bold);
-            _cpwVerdict.MaximumSize = new Size(880, 0);
+            _cpwVerdict.MaximumSize = Theme.S(880, 0);
             _cpwOut = Output();
             var notes = Theme.Label(L.T(
                 "Progetto " + WiredCarPlay.Repo + " (GPL-3.0, dal 27/11/2026): l'iPhone sul cavo USB viene collegato al ricevitore CarPlay di serie della testata " +
@@ -35,7 +35,7 @@ namespace NbtCompanion.UI
                 "So today the app installs NOTHING: it only runs the read-only check below (carplay.ini, the project's files, other CarPlay mods, " +
                 "whether patches c1/c2/w1 match this head unit's firmware) and keeps on the PC the copies of Connectivity and libconn_carplay.so needed to build conn_patch. " +
                 "The install comes only after the test in the emulator and in the car."), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((notes, 0), (_cpwVerdict, 0), (_cpwOut, 100));
             return Page(L.T("CarPlay via cavo (USB)", "Wired CarPlay (USB)"),
                 L.T("Sola lettura: sulla testata non viene scritto nulla.", "Read only: nothing is written to the head unit."),

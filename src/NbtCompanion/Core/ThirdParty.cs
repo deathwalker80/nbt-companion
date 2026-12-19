@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace NbtCompanion.Core
+{
+    /// <summary>How the author puts the app on the car.</summary>
+    public enum ThirdKind
+    {
+        /// <summary>Zip from the release with the author's Windows installer inside: downloaded, checked, unpacked, opened.</summary>
+        WindowsZip,
+
+        /// <summary>The author's Windows installer as a single exe in the release: downloaded, checked, opened.</summary>
+        WindowsExe,
+
+        /// <summary>No Windows installer (script for a Mac/Linux computer or for the head unit itself): downloaded and checked, folder and instructions opened.</summary>
+        Manual,
+    }
+
+    /// <summary>
+    /// An app of another author for the NBT EVO. NBT Companion does not install it itself: it downloads the author's own
+    /// release (SHA-256 published by GitHub checked), unpacks it and opens the author's installer, which keeps its own checks,
+    /// backups and uninstall. Before that it reads the head unit (read only): brand of the HMI, what is installed already,
+    /// mods that must not run together.
+    /// </summary>
+    public sealed class ThirdApp
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Author { get; set; } = "";
+        public string Repo { get; set; } = "";
+        public string License { get; set; } = "";
+
+        /// <summary>Brands of the HMI the author declares (CarFromBrands: "bmw", "mini"); empty = not declared.</summary>
+        public string[] Brands { get; set; } = Array.Empty<string>();
+
+        public string Generations { get; set; } = "";
+        public string WhatIt { get; set; } = "";
+        public string WhatEn { get; set; } = "";
+        public string NeedsIt { get; set; } = "";
+        public string NeedsEn { get; set; } = "";
+        public string TestedIt { get; set; } = "";
+        public string TestedEn { get; set; } = "";
+        public string HowIt { get; set; } = "";
+        public string HowEn { get; set; } = "";
+        public ThirdKind Kind { get; set; }
+
+        /// <summary>File of the release to download (regular expression on the asset name).</summary>
+        public string Asset { get; set; } = "";
+
+        /// <summary>
+        /// Installer to open inside the unpacked zip: a file name (* allowed), or the end of its path with / (e.g.
+        /// x64/Setup.exe when the zip has one per processor); empty for an exe or a manual install.
+        /// </summary>
+        public string Launch { get; set; } = "";
+
+        /// <summary>Paths on hu-omap that exist when the app is installed (any one of them).</summary>
+        public string[] Markers { get; set; } = Array.Empty<string>();
+
+        /// <summary>Apps of the same group must not be installed together (hooks of the same CarPlay process).</summary>
+        public string Group { get; set; } = "";
+
+        /// <summary>The author says not to combine it with a running NBT-AAD.</summary>
+        public bool NotWithNbtAad { get; set; }
+
+        public string What => L.T(WhatIt, WhatEn);
+        public string Needs => L.T(NeedsIt, NeedsEn);
+        public string Tested => L.T(TestedIt, TestedEn);
+        public string How => L.T(HowIt, HowEn);
+
+        public string BrandsText
+        {
+            get
+            {
+                if (Brands.Length == 0)
+                {
+                    return L.T("non dichiarata", "not declared");
+                }
+                return string.Join(" + ", Brands.Select(b => b == "mini" ? "MINI" : "BMW"));
+            }
+        }
+
+        public string LicenseText => License.Length > 0 ? License : L.T("nessuna indicata", "none given");
+
+        public string ProjectUrl => "https://github.com/" + Repo;
+    }
+
+    /// <summary>What was read on the head unit for the apps of other authors (read only).</summary>
+    public sealed class ThirdState
+    {
+        public HashSet<string> Present { get; } = new HashSet<string>(StringComparer.Ordinal);
+        public bool NbtAad { get; set; }
+
+        /// <summary>
+        /// Car from the brands of the HMI (EvoApps.CarFromBrands): "" when the HMI holds both MINI and BMW, as some
+        /// head units do; then the car is chosen by hand on the page.
+        /// </summary>
+        public string Car { get; set; } = "";
+
+        public bool Read { get; set; }
+    }
+
+    public static class ThirdParty
+    {
+        public const string CarPlayGroup = "carplay-guidance";
+
+        /// <summary>NBT-AAD by hand (Sq00ky's guide) or as an NBTApps package.</summary>
+        public static readonly string[] NbtAadMarkers = { "/opt/aa/nbt-aad", "/var/opt/nbtapp/apps/com.github.sq00ky.android-auto" };
+
+        private const string Plugins = "/var/opt/hmi/data/ID5/Plugins/";
+
+        private static string[] InPlugins(params string[] names)
+        {
+            return names.Select(n => Plugins + n).ToArray();
+        }
+
+        /// <summary>
+        /// The apps, from each author's README and installer source (December 2026). Order: apps in iDrive, HUD, CarPlay
+        /// directions (one only), then the ones without a Windows installer.
+        /// </summary>
+        public static readonly IReadOnlyList<ThirdApp> Catalogue = new List<ThirdApp>
+        {
+            new ThirdApp
+            {
+                Id = "idrivedeck", Name = "iDriveDeck", Author = "inotbarnacle", Repo = "inotbarnacle/iDriveDeck", License = "MIT",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "Strumenti, controlli di tuning e diagnosi sotto La mia vettura: BoostDeck, ShiftDeck, WarmDeck, LaunchDeck, codici errore motore e altre app a schermo intero.",
+                WhatEn = "Gauges, tuning controls and diagnostics under My Vehicle: BoostDeck, ShiftDeck, WarmDeck, LaunchDeck, engine fault codes and more full-screen apps.",
+                NeedsIt = "BMW con NBT EVO ID6 (schermi 800x480 - 1920x720); SSH aperto.",
+                NeedsEn = "BMW with NBT EVO ID6 (800x480 to 1920x720 screens); SSH open.",
+                TestedIt = "profili delle versioni software nell'installatore dell'autore", TestedEn = "software profiles inside the author's installer",
+                HowIt = "Installatore Windows dell'autore (ID6Apps-Installer): sceglie le app, copia di riserva sulla testata, disinstallazione.",
+                HowEn = "The author's Windows installer (ID6Apps-Installer): app choice, backup on the head unit, uninstall.",
+                Kind = ThirdKind.WindowsZip, Asset = @"^ID6Apps-Installer-v[\d.]+-Windows\.zip$", Launch = "x64/ID6AppsInstaller.exe",
+                Markers = InPlugins("BoostDeck", "ShiftDeck", "WarmDeck", "LaunchDeck", "RoadJet", "BEAMer", "EngineCodes", "MhdMaps", "Bm3Maps", "MgFlasher", "HybridDeck"),
+            },
+            new ThirdApp
+            {
+                Id = "customid6", Name = "Custom ID6 Apps", Author = "CalgonDD", Repo = "CalgonDD/Custom-ID6-Apps", License = "MIT",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "14 app sotto La mia vettura: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools e altre.",
+                WhatEn = "14 apps under My Vehicle: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools and more.",
+                NeedsIt = "BMW con NBT EVO ID6 di una versione software dell'elenco dell'autore; SSH aperto.",
+                NeedsEn = "BMW with NBT EVO ID6 on a software version of the author's list; SSH open.",
+                TestedIt = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092L", TestedEn = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092L",
+                HowIt = "Installatore Windows dell'autore (ID6 App Installer): controllo della versione software, copia di riserva, disinstallazione.",
+                HowEn = "The author's Windows installer (ID6 App Installer): software version check, backup, uninstall.",
+                Kind = ThirdKind.WindowsZip, Asset = @"^ID6-App-Installer-Windows-x64\.zip$", Launch = "ID6 App Installer.exe",
+                Markers = InPlugins("MTools", "MBoost", "MShift", "MCodes", "MHDLive", "MTemps", "MLaunch", "MService", "MStrobe", "MHybrid", "MApps"),
+            },
+            new ThirdApp
+            {
+                Id = "owldrive", Name = "OwlDrive", Author = "mygse (DDS Performance)", Repo = "mygse/dds-owldrive-mg1", License = "MIT",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "App di diagnosi e dati di guida per le auto con centralina motore Bosch MG1 (Health, Engine, Tuning, Track, Sport Owl).",
+                WhatEn = "Diagnostic and driving-data apps for cars with the Bosch MG1 engine unit (Health, Engine, Tuning, Track, Sport Owl).",
+                NeedsIt = "BMW con NBT EVO ID6 e centralina motore Bosch MG1; SSH aperto.",
+                NeedsEn = "BMW with NBT EVO ID6 and a Bosch MG1 engine unit; SSH open.",
+                TestedIt = "vedi l'elenco auto del progetto", TestedEn = "see the project's car list",
+                HowIt = "Installatore Windows dell'autore (OwlDriveInstaller): controlla l'auto e non cambia nulla prima della conferma.",
+                HowEn = "The author's Windows installer (OwlDriveInstaller): checks the car and changes nothing before you confirm.",
+                Kind = ThirdKind.WindowsZip, Asset = @"^OwlDriveInstaller-windows\.zip$", Launch = "OwlDriveInstaller.exe",
+                Markers = InPlugins("HealthOwl", "HealthOwlFS", "EngineOwlFS", "TuningOwl", "TuningOwlFS", "TrackOwl", "TrackOwlFS", "SportOwl", "SportOwlFS", "LaunchOwl", "XDriveOwl", "XDriveOwlFS"),
+            },
+            new ThirdApp
+            {
+                Id = "gameroom", Name = "Game Room", Author = "CalgonDD", Repo = "CalgonDD/id6-game-room", License = "PolyForm Noncommercial",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "Giochi sullo schermo della testata con un controller Xbox via cavo: Freedoom, Tyrian, Quake, NES, Game Boy, PlayStation, PSP.",
+                WhatEn = "Games on the head-unit screen with a wired Xbox controller: Freedoom, Tyrian, Quake, NES, Game Boy, PlayStation, PSP.",
+                NeedsIt = "BMW con NBT EVO ID6; controller Xbox via cavo; SSH aperto. Solo pre-release (beta).",
+                NeedsEn = "BMW with NBT EVO ID6; wired Xbox controller; SSH open. Pre-releases only (beta).",
+                TestedIt = "una sola auto (NBTevo_V20153I)", TestedEn = "one car only (NBTevo_V20153I)",
+                HowIt = "Installatore Windows dell'autore: copia di riserva di cio' che sostituisce, controllo di ogni file.",
+                HowEn = "The author's Windows installer: backup of what it replaces, every file checked.",
+                Kind = ThirdKind.WindowsExe, Asset = @"^ID6-Game-Room-Installer-.*-Windows-x64\.exe$",
+                Markers = InPlugins("GameRoom"),
+            },
+            new ThirdApp
+            {
+                Id = "hudplus", Name = "HUD Plus", Author = "LeongKY", Repo = "LeongKY/HUD-Plus", License = "MIT",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "Stili Rev band e Minimal per l'HUD di fabbrica: giri, marcia, modalita' di guida, indicatore di cambiata.",
+                WhatEn = "Rev band and Minimal styles for the factory HUD: revs, gear, drive mode, shift indicator.",
+                NeedsIt = "BMW con NBT EVO ID6 e HUD di fabbrica; client OpenSSH di Windows; SSH aperto.",
+                NeedsEn = "BMW with NBT EVO ID6 and a factory HUD; Windows OpenSSH client; SSH open.",
+                TestedIt = "elenco auto del progetto (profili F30 e F15)", TestedEn = "the project's car list (F30 and F15 profiles)",
+                HowIt = "Install-HudPlus.cmd dell'autore: installa, aggiorna (tiene la versione precedente), disinstalla.",
+                HowEn = "The author's Install-HudPlus.cmd: install, update (keeps the previous version), uninstall.",
+                Kind = ThirdKind.WindowsZip, Asset = @"^HUD-Plus-v[\d.]+-Windows\.zip$", Launch = "Install-HudPlus.cmd",
+                Markers = InPlugins("HUDPlus"),
+            },
+            new ThirdApp
+            {
+                Id = "cphud", Name = "BMW iDrive 6 CarPlay HUD", Author = "ftojke", Repo = "ftojke/BMW-iDrive6-CarPlay-HUD", License = "PolyForm Noncommercial",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "Frecce, distanze e vie della navigazione di CarPlay (Apple Maps, Google Maps, Waze) sull'HUD e sul quadro digitale.",
+                WhatEn = "CarPlay navigation turns, distances and streets (Apple Maps, Google Maps, Waze) on the HUD and the digital cluster.",
+                NeedsIt = "BMW con NBT EVO ID6 e CarPlay senza fili; HUD o quadro digitale; SSH aperto. Solo pre-release.",
+                NeedsEn = "BMW with NBT EVO ID6 and wireless CarPlay; HUD or digital cluster; SSH open. Pre-releases only.",
+                TestedIt = "NBTevo_Y21432J (vedi il progetto)", TestedEn = "NBTevo_Y21432J (see the project)",
+                HowIt = "Installatore Windows dell'autore: controllo di compatibilita', prova in RAM, copia di riserva, disinstallazione.",
+                HowEn = "The author's Windows installer: compatibility check, test in RAM, backup, uninstall.",
+                Kind = ThirdKind.WindowsExe, Asset = @"^BMW-CarPlay-HUD-Installer-.*\.exe$",
+                Markers = new[] { "/opt/aa-cp" }, Group = CarPlayGroup, NotWithNbtAad = true,
+            },
+            new ThirdApp
+            {
+                Id = "cphudwizard", Name = "CarPlay HUD (wizard)", Author = "huddiedev", Repo = "huddiedev/bmw-carplay-hud", License = "PolyForm Noncommercial",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "Procedura guidata per Windows che installa il ponte CarPlay HUD di ftojke, con un controllo prima di ogni modifica e l'annullamento con un clic.",
+                WhatEn = "A Windows wizard that installs ftojke's CarPlay HUD bridge, with a check before every change and one-click undo.",
+                NeedsIt = "BMW con NBT EVO ID6 e CarPlay senza fili; HUD o quadro digitale; SSH aperto. Solo pre-release.",
+                NeedsEn = "BMW with NBT EVO ID6 and wireless CarPlay; HUD or digital cluster; SSH open. Pre-releases only.",
+                TestedIt = "NBTevo_Y21432J, NBTevo_Y24073J", TestedEn = "NBTevo_Y21432J, NBTevo_Y24073J",
+                HowIt = "Start-Wizard.cmd dell'autore: ogni modifica chiede conferma, test che un riavvio annulla, annullamento.",
+                HowEn = "The author's Start-Wizard.cmd: every change asks first, tests a restart undoes, undo.",
+                Kind = ThirdKind.WindowsZip, Asset = @"^bmw-carplay-hud-v[\d.]+\.zip$", Launch = "Start-Wizard.cmd",
+                Markers = new[] { "/opt/aa-cp" }, Group = CarPlayGroup, NotWithNbtAad = true,
+            },
+            new ThirdApp
+            {
+                Id = "cpadvanced", Name = "CarPlay Advanced", Author = "st1ng", Repo = "st1ng/nbtevo-carplay-advanced", License = "PolyForm Noncommercial",
+                Brands = new[] { "bmw", "mini" }, Generations = "ID5, ID6",
+                WhatIt = "Menu CarPlay Advanced Settings in Media/Radio e indicazioni di CarPlay su quadro e HUD; su ID5 CarPlay a schermo intero e comandi col controller.",
+                WhatEn = "CarPlay Advanced Settings menu in Media/Radio and CarPlay directions on cluster and HUD; on ID5 full-screen CarPlay and controller input.",
+                NeedsIt = "BMW o MINI con NBT EVO ID5/ID6 e CarPlay; SSH aperto; un computer con sh e ssh (Mac, Linux o WSL di Windows).",
+                NeedsEn = "BMW or MINI with NBT EVO ID5/ID6 and CarPlay; SSH open; a computer with sh and ssh (Mac, Linux or Windows WSL).",
+                TestedIt = "MINI F54 8.8\" (HMI 1703), BMW F30 ID5 1803 (vedi il progetto)", TestedEn = "MINI F54 8.8\" (HMI 1703), BMW F30 ID5 1803 (see the project)",
+                HowIt = "Nessun installatore Windows: dalla cartella scaricata si lancia \"sh carplay-advanced.sh install\" (prima --dry-run), che fa copie di riserva e chiede prima di cambiare.",
+                HowEn = "No Windows installer: from the downloaded folder run \"sh carplay-advanced.sh install\" (--dry-run first), which backs up and asks before changing.",
+                Kind = ThirdKind.Manual, Asset = @"^nbtevo-carplay-advanced\.zip$",
+                Markers = new[] { "/var/opt/hmi/data/rw/Plugins/CarPlayMenu" }, Group = CarPlayGroup,
+            },
+            new ThirdApp
+            {
+                Id = "carplay6wa", Name = "carplay-6wa", Author = "zelnkup", Repo = "zelnkup/bmw-carplay-cluster-navigation", License = "PolyForm Noncommercial",
+                Brands = new[] { "bmw" }, Generations = "ID6",
+                WhatIt = "Freccia, via e distanza della navigazione di CarPlay sul quadro 6WA, dove le mostra la navigazione BMW.",
+                WhatEn = "Next turn arrow, street and distance of CarPlay navigation on the 6WA cluster, where BMW's navigation shows them.",
+                NeedsIt = "BMW con NBT EVO, quadro 6WA e CarPlay senza fili; chiavetta USB e SSH. Sperimentale.",
+                NeedsEn = "BMW with NBT EVO, 6WA cluster and wireless CarPlay; USB stick and SSH. Experimental.",
+                TestedIt = "BMW F22 6WA, NBTevo_Y24073J", TestedEn = "BMW F22 6WA, NBTevo_Y24073J",
+                HowIt = "Nessun installatore Windows: cartella carplay-6wa sulla chiavetta, poi \"sh /mnt/<usb>/carplay-6wa/install.sh\" sulla testata; uninstall.sh per togliere.",
+                HowEn = "No Windows installer: carplay-6wa folder on a USB stick, then \"sh /mnt/<usb>/carplay-6wa/install.sh\" on the head unit; uninstall.sh to remove.",
+                Kind = ThirdKind.Manual, Asset = @"^carplay-6wa\.zip$",
+                Markers = new[] { "/opt/carplay-6wa" }, Group = CarPlayGroup,
+            },
+            new ThirdApp
+            {
+                Id = "gaugeapp", Name = "IDRIVE Gauge App", Author = "MGD4096", Repo = "MGD4096/Gauge-App-for-NBTEvo-and-EntryNav2", License = "",
+                Brands = Array.Empty<string>(), Generations = "ID5, ID6",
+                WhatIt = "Schermate strumenti in stile iDrive 7: temperature, g-meter, marcia, potenza e coppia, carburante.",
+                WhatEn = "iDrive 7-style gauge screens: temperatures, g-meter, gear, power and torque, fuel.",
+                NeedsIt = "NBT EVO ID5/ID6 con una delle codifiche A4A, A4A_REMOTE_APPS, REMOTE_HMI, TOUCH_COMMAND; SSH aperto.",
+                NeedsEn = "NBT EVO ID5/ID6 with one of the codings A4A, A4A_REMOTE_APPS, REMOTE_HMI, TOUCH_COMMAND; SSH open.",
+                TestedIt = "1280x480 provato su EntryNav2; NBT EVO non dichiarata provata", TestedEn = "1280x480 tried on EntryNav2; NBT EVO not declared as tried",
+                HowIt = "Nessun installatore Windows: archivio .7z con install.sh e uninstall.sh da lanciare sulla testata.",
+                HowEn = "No Windows installer: .7z archive with install.sh and uninstall.sh to run on the head unit.",
+                Kind = ThirdKind.Manual, Asset = @"\.7z$",
+                Markers = new[] { "/opt/hmi/ID5/data/ro/Plugins/GaugeApp" },
+            },
+        };
+
+        public static ThirdApp? Find(string id)
+        {
+            return Catalogue.FirstOrDefault(a => a.Id == id);
+        }
+
+        /// <summary>Releases of the app newest first; the asset to download in each is the one that matches.</summary>
+        public static List<GhRelease> Releases(ThirdApp app)
+        {
+            return GitHub.Releases(app.Repo).Where(r => AssetOf(app, r) != null).ToList();
+        }
+
+        public static GhAsset? AssetOf(ThirdApp app, GhRelease r)
+        {
+            var rx = new Regex(app.Asset, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return r.Assets.FirstOrDefault(a => rx.IsMatch(a.Name));
+        }
+
+        /// <summary>Newest release; a newer pre-release only when asked or when there is no release at all.</summary>
+        public static GhRelease? Latest(List<GhRelease> releases, bool pre)
+        {
+            GhRelease? stable = releases.FirstOrDefault(r => !r.Prerelease);
+            if (pre || stable == null)
+            {
+                return releases.FirstOrDefault();
+            }
+            return stable;
+        }
+
+        /// <summary>One read-only shell line on hu-omap: which markers exist, NBT-AAD included.</summary>
+        public static ThirdState ReadState(HeadUnit hu, IEnumerable<string> brands)
+        {
+            var st = new ThirdState { Car = EvoApps.CarFromBrands(brands) };
+            var paths = Catalogue.SelectMany(a => a.Markers).Concat(NbtAadMarkers).Distinct().ToList();
+            var sb = new StringBuilder();
+            foreach (string p in paths)
+            {
+                // no quotes: OmapShell refuses them, and the paths have no spaces
+                sb.Append("if [ -e " + p + " ]; then echo NBTC-HAS " + p + "; fi; ");
+            }
+            CmdResult r = hu.OmapShell(sb.ToString(), 30);
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string line in r.Text.Replace("\r", "").Split('\n'))
+            {
+                if (line.StartsWith("NBTC-HAS ", StringComparison.Ordinal))
+                {
+                    found.Add(line.Substring(9).Trim());
+                }
+            }
+            foreach (ThirdApp a in Catalogue)
+            {
+                if (a.Markers.Any(found.Contains))
+                {
+                    st.Present.Add(a.Id);
+                }
+            }
+            st.NbtAad = NbtAadMarkers.Any(found.Contains);
+            st.Read = true;
+            Log.Write("App di altri autori sulla testata: " + (st.Present.Count > 0 ? string.Join(", ", st.Present) : "nessuna riconosciuta")
+                + "; NBT-AAD " + (st.NbtAad ? "presente" : "assente") + "; auto " + (st.Car.Length > 0 ? st.Car : "non riconosciuta")
+                + " (percorsi trovati: " + (found.Count > 0 ? string.Join(" ", found) : "nessuno") + ")");
+            return st;
+        }
+
+        public static string CarText(string car)
+        {
+            return car == "mini" ? "MINI" : car == "bmw" ? "BMW" : car == "supra" ? "Toyota Supra" : L.T("non scelta", "not chosen");
+        }
+
+        /// <summary>
+        /// Whether the author's installer may be opened for this head unit: "" = yes, otherwise why not. The car (mini,
+        /// bmw, supra: from the HMI or chosen by hand) must be one the author declares; no other app of the same CarPlay
+        /// group and no NBT-AAD where the author says so.
+        /// </summary>
+        public static string Refusal(ThirdApp app, ThirdState? st, string car)
+        {
+            if (st == null || !st.Read)
+            {
+                return L.T("testata non letta: collegala (pagina 1) e premi \"Leggi testata\"",
+                    "head unit not read: connect it (page 1) and press \"Read head unit\"");
+            }
+            if (car.Length == 0)
+            {
+                return L.T("auto non scelta: l'HMI ha piu' marche, scegli l'auto in \"Auto\"",
+                    "car not chosen: the HMI holds more brands, choose the car in \"Car\"");
+            }
+            if (app.Brands.Length > 0 && !app.Brands.Contains(car))
+            {
+                return L.T("l'autore la dichiara solo per ", "the author declares it only for ") + app.BrandsText
+                    + L.T(", questa e' ", ", this is ") + CarText(car);
+            }
+            if (app.Group.Length > 0 && !st.Present.Contains(app.Id))
+            {
+                ThirdApp? other = Catalogue.FirstOrDefault(o => o.Id != app.Id && o.Group == app.Group && st.Present.Contains(o.Id));
+                if (other != null)
+                {
+                    return L.T("c'e' gia' ", "there is already ") + other.Name + L.T(" (stesso aggancio a CarPlay): toglilo prima col suo installatore",
+                        " (same CarPlay hook): remove it first with its own installer");
+                }
+            }
+            if (app.NotWithNbtAad && st.NbtAad)
+            {
+                return L.T("c'e' NBT-AAD: l'autore dice di non usarli insieme", "NBT-AAD is there: the author says not to use them together");
+            }
+            return "";
+        }
+
+        /// <summary>Folder of the downloaded release on the PC (one per app and tag).</summary>
+        public static string Folder(ThirdApp app, GhRelease r)
+        {
+            string tag = r.Tag;
+            foreach (char c in Path.GetInvalidFileNameChars())
+            {
+                tag = tag.Replace(c, '_');
+            }
+            return Path.Combine(AppPaths.Sub("third-party"), app.Id, tag);
+        }
+
+        /// <summary>
+        /// Downloads the release file (SHA-256 published by GitHub required), puts it in its folder (a zip unpacked, no file
+        /// outside the folder) and returns the file to open: the installer, or the folder itself for a manual install.
+        /// </summary>
+        public static string Prepare(ThirdApp app, GhRelease r)
+        {
+            GhAsset asset = AssetOf(app, r) ?? throw new StepException(app.Name + " " + r.Tag + L.T(": la release non ha il file da scaricare.", ": the release has no file to download."));
+            byte[] data = GitHub.DownloadAsset(r, asset, false);
+            string dir = Folder(app, r);
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, asset.Name);
+            File.WriteAllBytes(file, data);
+            if (Hash.Sha256File(file) != Hash.Sha256(data))
+            {
+                throw new StepException(file + L.T(": la copia sul PC non corrisponde al file scaricato.", ": the copy on the PC differs from the downloaded file."));
+            }
+            if (asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                string unpacked = Path.Combine(dir, Path.GetFileNameWithoutExtension(asset.Name));
+                Unzip(data, unpacked);
+                Log.Write(app.Name + ": " + asset.Name + " estratto in " + unpacked);
+                if (app.Kind == ThirdKind.WindowsZip)
+                {
+                    return FindLaunch(app, unpacked);
+                }
+                return unpacked;
+            }
+            return app.Kind == ThirdKind.WindowsExe ? file : dir;
+        }
+
+        private static void Unzip(byte[] data, string target)
+        {
+            Directory.CreateDirectory(target);
+            string root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
+            using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+            foreach (ZipArchiveEntry e in zip.Entries)
+            {
+                string dest = Path.GetFullPath(Path.Combine(target, e.FullName));
+                if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new StepException(L.T("Lo zip contiene un percorso fuori dalla cartella: ", "The zip holds a path outside the folder: ") + e.FullName);
+                }
+                if (e.FullName.EndsWith("/", StringComparison.Ordinal) || e.FullName.EndsWith("\\", StringComparison.Ordinal))
+                {
+                    Directory.CreateDirectory(dest);
+                    continue;
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                e.ExtractToFile(dest, true);
+            }
+        }
+
+        /// <summary>The installer named in the catalogue, the shallowest one if the zip has a folder level.</summary>
+        public static string FindLaunch(ThirdApp app, string dir)
+        {
+            IEnumerable<string> files;
+            if (app.Launch.Contains('/'))
+            {
+                string tail = "/" + app.Launch.TrimStart('/');
+                files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                    .Where(f => ("/" + Path.GetRelativePath(dir, f).Replace('\\', '/')).EndsWith(tail, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                files = Directory.EnumerateFiles(dir, app.Launch, SearchOption.AllDirectories);
+            }
+            string? hit = files
+                .OrderBy(f => Path.GetRelativePath(dir, f).Count(c => c == '/' || c == '\\'))
+                .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (hit == null)
+            {
+                throw new StepException(app.Name + L.T(": nello zip non c'e' l'installatore atteso (", ": the zip holds no expected installer (") + app.Launch + "). " + dir);
+            }
+            return hit;
+        }
+
+        /// <summary>Opens the author's installer (or the folder), in its own folder.</summary>
+        public static void Open(string path)
+        {
+            if (Directory.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
+                return;
+            }
+            Log.Write("Apro l'installatore dell'autore: " + path);
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" });
+        }
+    }
+}

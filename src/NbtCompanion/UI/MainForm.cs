@@ -43,6 +43,7 @@ namespace NbtCompanion.UI
 
         public MainForm()
         {
+            Theme.Init();
             _settings = Settings.Load();
             L.English = _settings.Language == "en";
             Preset.ApplyFirstRun(_settings);
@@ -50,9 +51,17 @@ namespace NbtCompanion.UI
             BackColor = Theme.Back;
             ForeColor = Theme.Text;
             Font = Theme.Body;
-            MinimumSize = new Size(1100, 760);
-            Size = new Size(1280, 900);
+            // sizes at the screen scale (Theme.S), window never larger than the working area; whether everything
+            // fits is computed once the window is shown (FitToScreen)
+            Rectangle work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1366, 728);
+            MinimumSize = new Size(Math.Min(Theme.S(1060), work.Width), Math.Min(Theme.S(680), work.Height));
+            Size = new Size(Math.Min(work.Width, Math.Max(Theme.S(Theme.DesignWidth), Math.Min(Theme.S(1560), work.Width * 9 / 10))),
+                Math.Min(work.Height, Math.Max(Theme.S(Theme.DesignHeight) + SystemInformation.CaptionHeight, Math.Min(Theme.S(1040), work.Height * 9 / 10))));
             StartPosition = FormStartPosition.CenterScreen;
+            if (Size.Width >= work.Width || Size.Height >= work.Height)
+            {
+                WindowState = FormWindowState.Maximized;
+            }
             Theme.DarkTitleBar(this);
             try
             {
@@ -67,6 +76,9 @@ namespace NbtCompanion.UI
             }
             Log.Line += OnLogLine;
             BuildUi();
+            // the window has its real size only once shown: then every page is measured and, if needed, the
+            // window is maximized and text and sizes reduced until all of it fits (before the online check below)
+            Shown += (s, e) => FitToScreen();
             Log.Write("NBT Companion " + AppInfo.Version + " avviato. Log completo: " + Log.FilePath);
             StartAutoConnect();
             Shown += (s, e) => RunTask(L.T("Controllo online di NBT-AAD e di NBT Companion", "Online check of NBT-AAD and NBT Companion"), () =>
@@ -121,41 +133,39 @@ namespace NbtCompanion.UI
             var root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 5,
+                ColumnCount = 1,
+                RowCount = 4,
                 BackColor = Theme.Back,
                 Padding = new Padding(0),
             };
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 262));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 3));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, Theme.S(64)));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, Theme.S(3)));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
 
             // header: icon, name, version, author, subtitle, buttons on the right
             var header = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Panel, Margin = new Padding(0) };
             var logo = new PictureBox
             {
-                Size = new Size(46, 46),
-                Location = new Point(14, 9),
+                Size = Theme.S(46, 46),
+                Location = new Point(Theme.S(14), Theme.S(9)),
                 SizeMode = PictureBoxSizeMode.Zoom,
                 Image = AppIconImage(),
             };
             header.Controls.Add(logo);
             var title = Theme.Label("NBT Companion", Theme.Heading);
-            title.Location = new Point(68, 9);
+            title.Location = new Point(Theme.S(68), Theme.S(9));
             header.Controls.Add(title);
             var version = Theme.Label(AppInfo.Version + "  by DeathWalkeR", Theme.Small, Theme.Dim);
-            version.Location = new Point(70, 37);
+            version.Location = new Point(Theme.S(70), Theme.S(37));
             header.Controls.Add(version);
             var sub = Theme.Label(L.T("BMW / MINI / Toyota Supra NBT EVO (ID5/ID6) - NBT-AAD via cavo ENET",
                 "BMW / MINI / Toyota Supra NBT EVO (ID5/ID6) - NBT-AAD over the ENET cable"), Theme.Small, Theme.Dim);
-            sub.Location = new Point(68 + Math.Max(title.PreferredWidth, version.PreferredWidth) + 34, 23);
+            sub.Location = new Point(Theme.S(68) + Math.Max(title.PreferredWidth, version.PreferredWidth) + Theme.S(34), Theme.S(23));
             header.Controls.Add(sub);
             var lang = Theme.Button(L.English ? "Italiano" : "English");
-            lang.MinimumSize = new Size(100, 34);
+            lang.MinimumSize = Theme.S(100, 34);
             lang.Click += (s, e) =>
             {
                 if (_busy)
@@ -168,10 +178,11 @@ namespace NbtCompanion.UI
                 var logLines = new List<(string text, Color color)>(_log.Lines);
                 BuildUi();
                 _log.SetLines(logLines);
+                FitToScreen();
             };
             header.Controls.Add(lang);
             var upd = Theme.Button(L.T("Aggiornamenti", "Updates"));
-            upd.MinimumSize = new Size(130, 34);
+            upd.MinimumSize = Theme.S(130, 34);
             upd.Click += (s, e) =>
             {
                 ShowPage("upd");
@@ -181,23 +192,25 @@ namespace NbtCompanion.UI
             _actions.Add(upd);
             header.Resize += (s, e) =>
             {
-                lang.Location = new Point(header.Width - lang.Width - 18, 15);
-                upd.Location = new Point(lang.Left - upd.Width - 10, 15);
+                lang.Location = new Point(header.Width - lang.Width - Theme.S(18), (header.Height - lang.Height) / 2);
+                upd.Location = new Point(lang.Left - upd.Width - Theme.S(10), (header.Height - upd.Height) / 2);
+                // on a narrow window the subtitle gives way to the buttons instead of running under them
+                sub.Visible = sub.Right + Theme.S(12) <= upd.Left;
             };
             root.Controls.Add(header, 0, 0);
-            root.SetColumnSpan(header, 2);
 
             _busyBar = new BusyBar { Dock = DockStyle.Fill, Margin = new Padding(0) };
             root.Controls.Add(_busyBar, 0, 1);
-            root.SetColumnSpan(_busyBar, 2);
 
-            // state chips
-            var state = new FlowLayoutPanel
+            // state chips: they go to a second line on a narrow window instead of leaving the right edge
+            var state = _state = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = Theme.Back,
-                Padding = new Padding(16, 10, 0, 0),
-                WrapContents = false,
+                Padding = Theme.P(16, 10, 16, 4),
+                WrapContents = true,
                 Margin = new Padding(0),
             };
             _stNet = new Chip();
@@ -206,9 +219,36 @@ namespace NbtCompanion.UI
             _stAad = new Chip();
             _stLatest = new Chip();
             _stBusy = new Chip { Visible = false, ForeColor = Theme.Accent };
+            foreach (Chip c in new[] { _stNet, _stUnit, _stSsh, _stAad, _stLatest, _stBusy })
+            {
+                c.Margin = Theme.P(0, 0, 8, 6);
+            }
             state.Controls.AddRange(new Control[] { _stNet, _stUnit, _stSsh, _stAad, _stLatest, _stBusy });
             root.Controls.Add(state, 0, 2);
-            root.SetColumnSpan(state, 2);
+
+            // body: page list and page above, complete log below; the divider can be dragged
+            var split = _split = new SplitContainer
+            {
+                Dock = DockStyle.Fill,
+                Orientation = Orientation.Horizontal,
+                FixedPanel = FixedPanel.Panel2,
+                BackColor = Theme.Back,
+                SplitterWidth = Theme.S(6),
+                Margin = new Padding(0),
+            };
+            split.Panel1.BackColor = Theme.Back;
+            split.Panel2.BackColor = Theme.Back;
+            var body = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Theme.Back,
+                Margin = new Padding(0),
+            };
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(NavWidth)));
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             // page list
             var nav = new FlowLayoutPanel
@@ -217,8 +257,8 @@ namespace NbtCompanion.UI
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 BackColor = Theme.Panel,
-                Padding = new Padding(10, 12, 10, 10),
-                Margin = new Padding(0, 0, 0, 0),
+                Padding = Theme.P(10, 12, 10, 10),
+                Margin = new Padding(0),
             };
             AddNav(nav, "connect", "1", L.T("Collegamento", "Connection"));
             AddNav(nav, "ssh", "2", L.T("SSH: apri / chiudi", "SSH: open / close"));
@@ -232,19 +272,22 @@ namespace NbtCompanion.UI
             AddNav(nav, "evo", "10", L.T("App NBT EVO", "NBT EVO apps"));
             AddNav(nav, "upd", "11", L.T("Aggiornamenti", "Updates"));
             AddNav(nav, "cpw", "12", L.T("CarPlay via cavo", "Wired CarPlay"));
-            // 12 entries: at the default window size they do not all fit at 44 px, so they share the height (34-44 px)
+            AddNav(nav, "third", "13", L.T("App di altri autori", "Apps by other authors"));
+            // 13 entries: at the default window size they do not all fit at 44 px, so they share the height (34-44 px)
             nav.Resize += (s, e) => FitNav(nav);
-            root.Controls.Add(nav, 0, 3);
+            _nav = nav;
+            body.Controls.Add(nav, 0, 0);
 
             // page host
-            _host = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, Padding = new Padding(20, 6, 20, 8), Margin = new Padding(0) };
-            root.Controls.Add(_host, 1, 3);
+            _host = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, Padding = Theme.P(20, 6, 20, 4), Margin = new Padding(0) };
+            body.Controls.Add(_host, 1, 0);
+            split.Panel1.Controls.Add(body);
 
             // log
-            var logOuter = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, Padding = new Padding(16, 6, 16, 14), Margin = new Padding(0) };
-            var logCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(14, 8, 14, 12) };
+            var logOuter = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, Padding = Theme.P(16, 0, 16, 10), Margin = new Padding(0) };
+            var logCard = new Card { Dock = DockStyle.Fill, Padding = Theme.P(14, 6, 14, 10) };
             _log = new LogView { Dock = DockStyle.Fill };
-            var logBar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 46, ColumnCount = 2, BackColor = Theme.Panel };
+            var logBar = new TableLayoutPanel { Dock = DockStyle.Top, Height = Theme.S(44), ColumnCount = 2, BackColor = Theme.Panel };
             logBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             logBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var logTitle = Theme.Label(L.T("Log completo", "Complete log"), Theme.Bold, Theme.Dim);
@@ -254,7 +297,7 @@ namespace NbtCompanion.UI
             openLog.Click += (s, e) => OpenFolder(AppPaths.Logs);
             var clear = Theme.Button(L.T("Pulisci finestra", "Clear window"));
             clear.Click += (s, e) => _log.ClearLines();
-            var logButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Panel, Margin = new Padding(0, 2, 0, 0) };
+            var logButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Theme.Panel, Margin = Theme.P(0, 2, 0, 0) };
             logButtons.Controls.Add(openLog);
             logButtons.Controls.Add(clear);
             logBar.Controls.Add(logButtons, 1, 0);
@@ -262,8 +305,11 @@ namespace NbtCompanion.UI
             logCard.Controls.Add(logFrame);
             logCard.Controls.Add(logBar);
             logOuter.Controls.Add(logCard);
-            root.Controls.Add(logOuter, 0, 4);
-            root.SetColumnSpan(logOuter, 2);
+            split.Panel2.Controls.Add(logOuter);
+            root.Controls.Add(split, 0, 3);
+            // the log takes what the pages leave (between LogMin and LogStart), the pages never less than they need:
+            // see PlaceSplit, called again whenever the window changes size
+            split.SizeChanged += (s, e) => PlaceSplit();
 
             Controls.Add(root);
 
@@ -279,6 +325,7 @@ namespace NbtCompanion.UI
             _pages["evo"] = PageEvo();
             _pages["upd"] = PageUpdates();
             _pages["cpw"] = PageWiredCarPlay();
+            _pages["third"] = PageThird();
             ShowPage(_currentPage);
             RefreshState();
             ResumeLayout(true);
@@ -303,15 +350,15 @@ namespace NbtCompanion.UI
                 Text = text,
                 Number = number,
                 Tag = key,
-                Width = 242,
-                Margin = new Padding(0, 0, 0, 4),
+                Width = Theme.S(NavWidth - 20),
+                Margin = Theme.P(0, 0, 0, 4),
             };
             b.Click += (s, e) => ShowPage(key);
             nav.Controls.Add(b);
             _navButtons.Add(b);
         }
 
-        /// <summary>Gives the page entries the height the list has, between 34 and 44 px each.</summary>
+        /// <summary>Gives the page entries the height the list has, between 34 and 44 px each (at 100%).</summary>
         private void FitNav(FlowLayoutPanel nav)
         {
             if (_navButtons.Count == 0)
@@ -319,7 +366,7 @@ namespace NbtCompanion.UI
                 return;
             }
             int free = nav.ClientSize.Height - nav.Padding.Vertical;
-            int h = Math.Max(34, Math.Min(44, free / _navButtons.Count - 4));
+            int h = Math.Max(Theme.S(NavItemMin), Math.Min(Theme.S(44), free / _navButtons.Count - Theme.S(4)));
             foreach (NavItem b in _navButtons)
             {
                 if (b.Height != h)
@@ -363,9 +410,10 @@ namespace NbtCompanion.UI
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var head = Theme.Label(title, Theme.Heading);
-            head.Margin = new Padding(0, 0, 0, 2);
+            head.Margin = Theme.P(0, 0, 0, 2);
+            Control top = head;
             if (status == null)
             {
                 t.Controls.Add(head, 0, 0);
@@ -373,38 +421,59 @@ namespace NbtCompanion.UI
             else
             {
                 var line = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = Theme.Back };
-                head.Margin = new Padding(0, 0, 12, 2);
+                head.Margin = Theme.P(0, 0, 12, 2);
                 line.Controls.Add(head);
-                line.Controls.Add(new Chip { Text = status, ForeColor = statusColor, Margin = new Padding(0, 2, 0, 0) });
+                line.Controls.Add(new Chip { Text = status, ForeColor = statusColor, Margin = Theme.P(0, 2, 0, 0) });
                 t.Controls.Add(line, 0, 0);
+                top = line;
             }
             var desc = Theme.Label(description, Theme.Body, Theme.Dim);
-            desc.MaximumSize = new Size(920, 0);
-            desc.Margin = new Padding(0, 0, 0, 10);
+            desc.Margin = Theme.P(0, 0, 0, 10);
             t.Controls.Add(desc, 0, 1);
+            // the description wraps at the width of the page (at most DescWidth), never cut on the right
+            t.SizeChanged += (s, e) => desc.MaximumSize = new Size(DescMax(t.ClientSize.Width), 0);
             var card = new Card { Dock = DockStyle.Fill, Margin = new Padding(0) };
             Control inner = content is TextBox || content is ListView ? new Frame(content) : content;
             inner.Dock = DockStyle.Fill;
             card.Controls.Add(inner);
             t.Controls.Add(card, 0, 2);
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 12, 0, 0), BackColor = Theme.Back };
+            // buttons always in the same order; on a narrow window they go to a second line instead of being cut
+            var bar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = Theme.P(0, 10, 0, 2),
+                Margin = new Padding(0),
+                BackColor = Theme.Back,
+            };
             foreach (Button b in actions)
             {
+                b.Margin = Theme.P(0, 0, 10, 6);
                 bar.Controls.Add(b);
                 _actions.Add(b);
             }
             t.Controls.Add(bar, 0, 3);
             var p = new Panel { Dock = DockStyle.Fill };
             p.Controls.Add(t);
+            // height the page needs at a given width: title, description wrapped at that width, the card with the
+            // least room of its content, the buttons (wrapped too); used by FitToScreen
+            p.Tag = new PageNeed(
+                w => top.GetPreferredSize(Size.Empty).Height + top.Margin.Vertical
+                    + TextHeight(description, Theme.Body, DescMax(w)) + desc.Margin.Vertical
+                    + card.Padding.Vertical + MinHeight(inner, w - card.Padding.Horizontal)
+                    + bar.GetPreferredSize(new Size(w, 0)).Height,
+                () => Math.Max(top.GetPreferredSize(Size.Empty).Width, MinWidth(inner) + card.Padding.Horizontal));
             return p;
         }
 
         private static FlowLayoutPanel Row(params Control[] controls)
         {
-            var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 8), Dock = DockStyle.Top };
+            var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Theme.P(0, 2, 0, 8), Dock = DockStyle.Top };
             foreach (Control c in controls)
             {
-                f.Controls.Add(c is TextBox ? new Frame(c) { Margin = new Padding(0, 0, 12, 0) } : c);
+                f.Controls.Add(c is TextBox ? new Frame(c) { Margin = Theme.P(0, 0, 12, 0) } : c);
             }
             return f;
         }
@@ -567,23 +636,23 @@ namespace NbtCompanion.UI
                 StartPosition = FormStartPosition.CenterParent,
                 MinimizeBox = false,
                 MaximizeBox = false,
-                ClientSize = new Size(760, 300),
+                ClientSize = Theme.S(760, 300),
             };
             Theme.DarkTitleBar(f);
             var msg = Theme.Label(text + "\n\n" + L.T("Per confermare scrivi: ", "To confirm type: ") + word);
-            msg.MaximumSize = new Size(f.ClientSize.Width - 40, 0);
-            msg.Location = new Point(20, 18);
+            msg.MaximumSize = new Size(f.ClientSize.Width - Theme.S(40), 0);
+            msg.Location = new Point(Theme.S(20), Theme.S(18));
             // the field and the buttons go under the text, however long it is (the SSH warnings are several lines)
-            int textBottom = 18 + msg.GetPreferredSize(new Size(f.ClientSize.Width - 40, 0)).Height;
+            int textBottom = Theme.S(18) + msg.GetPreferredSize(new Size(f.ClientSize.Width - Theme.S(40), 0)).Height;
             var box = Theme.TextBox();
-            box.Width = 220;
-            var boxFrame = new Frame(box) { Location = new Point(20, Math.Max(196, textBottom + 16)) };
+            box.Width = Theme.S(220);
+            var boxFrame = new Frame(box) { Location = new Point(Theme.S(20), Math.Max(Theme.S(196), textBottom + Theme.S(16))) };
             var ok = Theme.Button(L.T("Conferma", "Confirm"), true);
-            ok.Location = new Point(20, boxFrame.Bottom + 15);
+            ok.Location = new Point(Theme.S(20), boxFrame.Bottom + Theme.S(15));
             ok.DialogResult = DialogResult.OK;
             var no = Theme.Button(L.T("Annulla", "Cancel"));
-            no.Location = new Point(160, boxFrame.Bottom + 15);
-            f.ClientSize = new Size(f.ClientSize.Width, ok.Bottom + 20);
+            no.Location = new Point(ok.Right + Theme.S(12), boxFrame.Bottom + Theme.S(15));
+            f.ClientSize = new Size(f.ClientSize.Width, ok.Bottom + Theme.S(20));
             no.DialogResult = DialogResult.Cancel;
             f.Controls.AddRange(new Control[] { msg, boxFrame, ok, no });
             f.AcceptButton = ok;

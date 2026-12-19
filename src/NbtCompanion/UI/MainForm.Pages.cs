@@ -67,6 +67,7 @@ namespace NbtCompanion.UI
             var t = new TableLayoutPanel { ColumnCount = 1, RowCount = rows.Length, BackColor = Theme.Panel };
             // one column as wide as the card: a wide row never pushes fields (and their scroll bars) out of sight
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            var placed = new GridRows();
             for (int i = 0; i < rows.Length; i++)
             {
                 t.RowStyles.Add(rows[i].share <= 0 ? new RowStyle(SizeType.AutoSize) : new RowStyle(SizeType.Percent, rows[i].share));
@@ -74,10 +75,13 @@ namespace NbtCompanion.UI
                 c.Dock = DockStyle.Fill;
                 if (c is Frame)
                 {
-                    c.Margin = new Padding(0, 2, 0, 8);
+                    c.Margin = Theme.P(0, 2, 0, 8);
                 }
                 t.Controls.Add(c, 0, i);
+                placed.Add((c, rows[i].share));
+                WrapToWidth(t, c);
             }
+            t.Tag = placed;
             return t;
         }
 
@@ -93,7 +97,7 @@ namespace NbtCompanion.UI
         {
             Label l = Theme.Label(text, Theme.Bold, Theme.Dim);
             l.Anchor = AnchorStyles.Left;
-            l.Margin = new Padding(0, 0, 18, 8);
+            l.Margin = Theme.P(0, 0, 18, 8);
             return l;
         }
 
@@ -110,10 +114,10 @@ namespace NbtCompanion.UI
         private Panel PageConnect()
         {
             _tHost = Theme.TextBox();
-            _tHost.Width = 220;
+            _tHost.Width = Theme.S(220);
             _tHost.Text = _settings.Host.Length > 0 ? _settings.Host : DiagNet.DefaultHosts[0];
             _tPassword = Theme.TextBox();
-            _tPassword.Width = 220;
+            _tPassword.Width = Theme.S(220);
             _tPassword.UseSystemPasswordChar = true;
             _tPassword.Text = _password.Length > 0 ? _password : HeadUnit.DefaultPassword;
             _connectInfo = Output();
@@ -297,7 +301,7 @@ namespace NbtCompanion.UI
                 "NBT-Evo 007.xxx family only, NOT 001_05x: before starting the script the app reads the head unit's SVK (22 F101, read only), refuses on 001_05x " +
                 "and, when it cannot tell, says so and asks. Python 3 is needed on this PC.\n" +
                 SshRiskEn), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             _bApprove = Act(L.T("Usa il commit nuovo", "Use the new commit"), DoApproveCommit);
             Control content = Grid((_lSshPort, 0), (_lPython, 0), (_lScript, 0), (notes, 0), (new Panel(), 100));
             return Page(L.T("SSH: apertura e chiusura", "SSH: open and close"),
@@ -615,11 +619,11 @@ namespace NbtCompanion.UI
         private Panel PageAad()
         {
             _relList = Theme.List();
-            _relList.Columns.Add(L.T("Nome", "Name"), 330);
-            _relList.Columns.Add("Tag", 130);
-            _relList.Columns.Add(L.T("Tipo", "Type"), 100);
-            _relList.Columns.Add(L.T("Data (UTC)", "Date (UTC)"), 140);
-            _relList.Columns.Add("nbt-aad", 90);
+            _relList.Columns.Add(L.T("Nome", "Name"), Theme.S(330));
+            _relList.Columns.Add("Tag", Theme.S(130));
+            _relList.Columns.Add(L.T("Tipo", "Type"), Theme.S(100));
+            _relList.Columns.Add(L.T("Data (UTC)", "Date (UTC)"), Theme.S(140));
+            _relList.Columns.Add("nbt-aad", Theme.S(90));
             _relList.SelectedIndexChanged += (s, e) =>
             {
                 GhRelease? r = SelectedRelease();
@@ -871,7 +875,7 @@ namespace NbtCompanion.UI
                 "Verificato su MINI F60; su BMW il 50 come ConnectedDrive non e' verificato. Ogni nuovo plugin riporta 20: con l'opzione della pagina 3 l'app lo rifa' da sola a ogni aggiornamento.",
                 "In NbtAad.xml the entries \"Android Auto\" and \"Open Android Auto\" have insertStateID: 20 = Media/Radio, 50 = MINI Connected / ConnectedDrive. " +
                 "Checked on a MINI F60; on BMW, 50 as ConnectedDrive is not checked. Every new plugin brings back 20: with the page 3 option the app redoes it at every update."), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((_lMenuNow, 0), (notes, 0), (new Panel(), 100));
             return Page(L.T("Posizione delle voci nel menu", "Position of the menu entries"),
                 L.T("Sposta le voci di NBT-AAD tra Media/Radio e MINI Connected / ConnectedDrive. Riavvio a mano (tasto power 30 s).",
@@ -916,7 +920,7 @@ namespace NbtCompanion.UI
                 "Kit from the latest release of deathwalker80/nbt-aa-tile (no pre-release), checked with GitHub's SHA-256 and SHA256SUMS, copied into the staging folder on hu-omap (/var/opt/nbtc, removed after the operation). " +
                 "Needs nbt-aad 1.8.66 or later. First the RAM test, then the boot start: 2 lines in start_webserver.sh (original kept), starts only after nbt-aad, " +
                 "disables itself after a crash or 3 failed starts. Works for MINI and BMW (the tile does not change graphics: texts and images are on page 6)."), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((Row(_rFollow, _rAlways), 0), (notes, 0), (_tileOut, 100));
             return Page(UnderDevelopment, Theme.Warn, L.T("Casella Android Auto nella home (nbt-aa-tile)", "Android Auto tile on the home screen (nbt-aa-tile)"),
                 L.T("Per la prova in RAM: Android Auto avviato e telefono collegato, poi guarda il menu principale per 120 s.",
@@ -974,10 +978,10 @@ namespace NbtCompanion.UI
                 FillLookList(true);
             };
             _tLabel = Theme.TextBox();
-            _tLabel.Width = 220;
+            _tLabel.Width = Theme.S(220);
             _tLabel.Text = _settings.MenuLookLabel;
             _tImages = Theme.TextBox();
-            _tImages.Width = 360;
+            _tImages.Width = Theme.S(360);
             _tImages.ReadOnly = true;
             _tImages.Text = _settings.MenuLookImages;
             var browse = Theme.Button(L.T("Cartella immagini...", "Images folder..."));
@@ -1021,15 +1025,15 @@ namespace NbtCompanion.UI
                 }
             };
             _lookList = Thumbs.List(56);
-            _lookList.Columns.Add(L.T("Immagine (percorso sotto /opt/hmi/ID5/data/ro)", "Image (path under /opt/hmi/ID5/data/ro)"), 430);
-            _lookList.Columns.Add(L.T("Misura", "Size"), 110);
-            _lookList.Columns.Add(L.T("In vettura", "In the car"), 90);
-            _lookList.Columns.Add(L.T("Da inserire", "To install"), 90);
-            _lookList.Columns.Add(L.T("Stato", "State"), 260);
+            _lookList.Columns.Add(L.T("Immagine (percorso sotto /opt/hmi/ID5/data/ro)", "Image (path under /opt/hmi/ID5/data/ro)"), Theme.S(430));
+            _lookList.Columns.Add(L.T("Misura", "Size"), Theme.S(110));
+            _lookList.Columns.Add(L.T("In vettura", "In the car"), Theme.S(90));
+            _lookList.Columns.Add(L.T("Da inserire", "To install"), Theme.S(90));
+            _lookList.Columns.Add(L.T("Stato", "State"), Theme.S(260));
             _lookList.DoubleClick += (s, e) => ShowLookRow();
             _lookOut = Output();
             _lookCar = Theme.Label("", Theme.Body, Theme.Dim);
-            _lookCar.MaximumSize = new Size(900, 0);
+            _lookCar.MaximumSize = Theme.S(900, 0);
             _lookDef = Theme.Label("", Theme.Body, Theme.Dim);
             _useDefault = Theme.Button(L.T("Usa le predefinite", "Use the defaults"));
             _useDefault.Click += (s, e) => UseDefaultImages(false);
@@ -1342,8 +1346,8 @@ namespace NbtCompanion.UI
                     ForeColor = r.Blocking ? Theme.Bad : r.Car != null && r.Car.State != CarImageState.Original && r.Car.State != CarImageState.NoKitCopy ? Theme.Warn : Theme.Text,
                 };
                 var tag = new ThumbTag { Data = r };
-                Image? a = r.Car != null ? Thumbs.Make(r.Car.Current, 56) : null;
-                Image? b = Thumbs.Make(r.New, 56);
+                Image? a = r.Car != null ? Thumbs.Make(r.Car.Current, Theme.S(56)) : null;
+                Image? b = Thumbs.Make(r.New, Theme.S(56));
                 if (a != null)
                 {
                     tag.Images[2] = a;
@@ -1413,7 +1417,7 @@ namespace NbtCompanion.UI
                 "Read only. Commands: uname, ifconfig, pidin, sloginfo, df, pfctl -s rules, listings of /opt/aa, the plugin, /mnt. " +
                 "Files: nbt-aad.log, nbt-aad-app.log, nbt-aad state, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, tile state, pf.conf, " +
                 "and the complete log of this app. Never raw device reads (/dev/fs0 rebooted the head unit on 12/11)."), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((notes, 0), (_lDiag, 0), (new Panel(), 100));
             return Page(L.T("Diagnostica", "Diagnostics"),
                 L.T("ZIP con log e file utili, salvato in Documenti\\NBT-Companion.", "ZIP with logs and useful files, saved in Documents\\NBT-Companion."),
@@ -1438,7 +1442,7 @@ namespace NbtCompanion.UI
         private Panel PagePlus()
         {
             _cbPlus = Theme.Combo();
-            _cbPlus.Width = 300;
+            _cbPlus.Width = Theme.S(300);
             _cbPlus.Items.AddRange(NbtPlus.Apps.Cast<object>().ToArray());
             _cbPlus.SelectedItem = NbtPlus.Apps.FirstOrDefault(a => a.Key == _settings.PlusApp) ?? NbtPlus.Apps[0];
             _cbPlus.SelectedIndexChanged += (s, e) =>
@@ -1469,7 +1473,7 @@ namespace NbtCompanion.UI
                 "into Documents\\NBT-Companion\\apk, to copy to the phone. The iDrive plugins (Weather, News, Local news, Fuel, Traffic, Vehicle status) " +
                 "are installed with the stick's 00-installa.sh, run from the staging folder on hu-omap (/var/opt/nbtc): the \"waiting for the phone\" pages follow the chosen app. " +
                 "NBT-AAD must be installed. \"Remove\" moves the plugins to /opt/aa/plugins_off (recoverable). Reboot by hand."), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((form, 0), (notes, 0), (_plusOut, 100));
             UpdatePlusLabels();
             return Page(Tested, Theme.Good, L.T("App NBT Plus (iDrive Plus)", "NBT Plus apps (iDrive Plus)"),
@@ -1605,12 +1609,12 @@ namespace NbtCompanion.UI
         private Panel PageUpdates()
         {
             _updList = Theme.List();
-            _updList.Columns.Add(L.T("Programma", "Program"), 180);
-            _updList.Columns.Add(L.T("Autore", "Author"), 125);
-            _updList.Columns.Add(L.T("Stato", "Status"), 130);
-            _updList.Columns.Add(L.T("Installato", "Installed"), 175);
-            _updList.Columns.Add(L.T("Disponibile", "Available"), 175);
-            _updList.Columns.Add(L.T("Esito", "Result"), 150);
+            _updList.Columns.Add(L.T("Programma", "Program"), Theme.S(180));
+            _updList.Columns.Add(L.T("Autore", "Author"), Theme.S(125));
+            _updList.Columns.Add(L.T("Stato", "Status"), Theme.S(130));
+            _updList.Columns.Add(L.T("Installato", "Installed"), Theme.S(175));
+            _updList.Columns.Add(L.T("Disponibile", "Available"), Theme.S(175));
+            _updList.Columns.Add(L.T("Esito", "Result"), Theme.S(150));
             var notes = Theme.Label(L.T(
                 "\"Controlla tutto\" confronta quello che c'e' sulla testata collegata (letto e confrontato con lo SHA-256) con le ultime release su GitHub. " +
                 "Testato = provato in auto e funzionante; In sviluppo = pubblicato ma ancora in prova. Le app NBT EVO (MINI Sport e le prossime) compaiono una per riga dalla release di nbt-evo-apps. " +
@@ -1618,7 +1622,7 @@ namespace NbtCompanion.UI
                 "\"Check all\" compares what is on the connected head unit (read and compared by SHA-256) with the latest releases on GitHub. " +
                 "Tested = tried in a car and working; Under development = published but still being tried. The NBT EVO apps (MINI Sport and the next ones) appear one per row from the nbt-evo-apps release. " +
                 "The phone app cannot be read from here: only the latest available one is shown."), Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(900, 0);
+            notes.MaximumSize = Theme.S(900, 0);
             Control content = Grid((_updList, 100), (notes, 0));
             FillUpdateList();
             return Page(L.T("Aggiornamenti", "Updates"),

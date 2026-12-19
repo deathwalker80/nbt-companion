@@ -5,7 +5,7 @@ units: it connects to the car over the ENET cable, opens SSH if it is closed, in
 [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) (native Android Auto by Sq00ky / nanaisu) with a few
 options, and can close SSH again at the end. No PuTTY, no USB stick.
 
-**Status: 1.3.1, not tested in a car yet.** The transfer layer and every head-unit script were run against a simulated
+**Status: 1.3.2, not tested in a car yet.** The transfer layer and every head-unit script were run against a simulated
 unit (OpenSSH + the same shell scripts); the first car tests are on a MINI F60 (`NBTevo_Y21432J`).
 
 ## What it does
@@ -33,6 +33,7 @@ unit (OpenSSH + the same shell scripts); the first car tests are on a MINI F60 (
 | 10 NBT EVO apps | [nbt-evo-apps](https://github.com/deathwalker80/nbt-evo-apps) (apps that run on the head unit itself, e.g. MINI Sport, and the next ones): reads the latest release with the stick zip (`nbt-evo-apps*.zip`), checks it (GitHub SHA-256, `files.sum` of every package with the POSIX cksum `pkg.sh` uses, QNX ARM libraries), shows every package with its brand, status, version in the release and version installed, and installs / updates / removes / restores it with the stick's own `pkg.sh` run from the staging folder on hu-omap (`NEA_STICK`). An app for another brand is not installed. "Download zip" saves the release zip for a USB stick. |
 | 11 Updates | One list with NBT Companion, NBT-AAD and DeathWalkeR's programs: what is on the connected unit (compared by SHA-256) against the latest release on GitHub, and "Update selected". Only what is already installed is updated from here (the first install stays on its own page). NBT-AAD: only a known build older than the latest release is offered; a newer pre-release is never taken back, a new pre-release is only signalled (install it from page 3), an unknown build is left alone. After an update the list is checked again. |
 | 12 Wired CarPlay | [nbt-evo-wired-carplay](https://github.com/bw0711/nbt-evo-wired-carplay) (bw0711, GPL-3.0): wired (USB) Apple CarPlay through the head unit's own factory receiver. **Read only, nothing is installed:** the project is tested on one car (`NBTevo_N18032I`), has no published binaries and its in-memory patch depends on the firmware. The check reads `/var/opt/conn/carplay/carplay.ini` (FormatSupport and PCM lines, `LibPath`, the project's backups), `/var/opt/nbt-cp`, other CarPlay mods that hook the same place (carplay-6wa, nbtevo-carplay-advanced), and copies `/opt/conn/bin/Connectivity` and `libconn_carplay.so` to the PC (`%LOCALAPPDATA%\NBT-Companion\carplay-via-cavo\<car>`, the project's own read-only `conn-pull`; head-unit code: keep it private). It then tells whether patches c1, c2 and w1 of `conn-patch/gen_tab.py` match this firmware byte for byte. |
+| 13 Apps by other authors | Apps for the NBT EVO from other GitHub projects: iDriveDeck (inotbarnacle), Custom ID6 Apps and Game Room (CalgonDD), OwlDrive (mygse), HUD Plus (LeongKY), BMW iDrive 6 CarPlay HUD (ftojke) and its wizard (huddiedev), CarPlay Advanced (st1ng), carplay-6wa (zelnkup), IDRIVE Gauge App (MGD4096). **NBT Companion does not install them itself:** it downloads the author's release file (GitHub's SHA-256 and size checked, a file without a published SHA-256 is refused), unpacks it (no path outside its folder) into `%LOCALAPPDATA%\NBT-Companion\third-party` and opens the author's own installer, which keeps its own checks, backups and uninstall; for the apps without a Windows installer it opens the folder and shows how the author installs it. Right before, it reads the head unit (read only, one shell line of `[ -e ... ]`): which of these apps are there, NBT-AAD, and the car (from the brand of the HMI; when the HMI holds more than one brand, as some units do, the car is chosen by hand). An installer is opened only for a car the author declares (only CarPlay Advanced is declared for MINI), with no other app that hooks the same CarPlay process (CarPlay Advanced, carplay-6wa and the ftojke bridge: one at a time) and, for the two ftojke installers, without NBT-AAD, as their authors say. Stable releases by default, pre-releases with a box. |
 
 Colour icons of the Android Auto entry (`NbtAad_ALL_Images.zip`) are kept at every update: the ones of the plugin on
 the unit, else the last change saved for this car, else the copy kept on the PC, else a file you choose. Before anything
@@ -44,6 +45,13 @@ the release ones are saved on the PC as that car's last change at the end of the
 (no pre-releases). A release must have the asset `NBT-Companion.exe`: the app checks GitHub's SHA-256 and the version
 inside the exe, renames itself to `NBT-Companion.exe.old`, puts the new exe in its place and restarts. It asks before
 updating. It works only while the repository is public.
+
+**Screen scale:** every size follows the scale of the screen (100%, 125%, 150%, 175%...): text, lists, cards and
+buttons grow together. At start every page is measured at the window's real width; when the screen is too small for it
+(a 14" 1920x1080 at 150%, a 1366x768) the window is maximized and text and sizes are reduced by the ratio that makes
+everything fit, down to 60%; the window cannot be made smaller than that. Descriptions, buttons and the state chips go
+to a new line instead of being cut; the log below the pages can be made taller or shorter with its divider. A change of
+scale while the app is open needs a restart. `tools/Shots` draws every page at the scale and size of other screens.
 
 Every operation is written to a complete log (`%LOCALAPPDATA%\NBT-Companion\logs`). The password never reaches it.
 The app never reboots the head unit: reboot by hand (power button 30 s).
@@ -108,6 +116,9 @@ PolyForm Noncommercial 1.0.0, see `LICENSE.md`. Noncommercial use only.
 * **Xayanix** - nbt-evo-ssh-unlocker (downloaded and run on the user's PC, not included).
 * **RRudkinp** - the CarLife tile mechanism and the `text.db` work behind nbt-aa-tile and aa-menu-look.
 * **mhmm-ok** - ideas from the AutoUpdating APK installer (pre-checks, `--license` start test).
+* **The authors of the apps of page 13** (inotbarnacle, CalgonDD, mygse, LeongKY, ftojke, huddiedev, st1ng, zelnkup,
+  MGD4096) - their apps and installers, under their own licences. Nothing of them is included: the app downloads their
+  releases from GitHub onto the user's PC and opens their installers.
 * **DeathWalkeR** - this program.
 
 Not affiliated with or endorsed by BMW, MINI, Toyota, Google, Sq00ky or Xayanix. Use at your own risk.
@@ -149,6 +160,15 @@ NBT-AAD v1.9.123 e successive), se un'installazione automatica di nbt-aad e' fal
 Pagina 12 "CarPlay via cavo": controllo in sola lettura per nbt-evo-wired-carplay di bw0711 (carplay.ini, file del
 progetto, altre modifiche CarPlay, patch c1/c2/w1 confrontate col firmware della testata, copie di Connectivity e
 libconn_carplay.so sul PC). Non installa nulla: il progetto e' provato su una sola auto.
+
+Pagina 13 "App di altri autori": iDriveDeck, Custom ID6 Apps, Game Room, OwlDrive, HUD Plus, CarPlay HUD di ftojke e
+la sua procedura guidata, CarPlay Advanced, carplay-6wa, Gauge App. L'app non le installa da se': scarica la release
+dell'autore (SHA-256 di GitHub controllato), la estrae e apre l'installatore dell'autore. Prima legge la testata in sola
+lettura e lo apre solo per un'auto dichiarata dall'autore (per MINI solo CarPlay Advanced), senza un'altra modifica che
+aggancia CarPlay e, per le due di ftojke, senza NBT-AAD.
+
+Scala dello schermo: ogni misura segue la scala di Windows; sugli schermi piccoli la finestra si ingrandisce e riduce
+testo e misure finche' tutto ci sta.
 
 Pagina 6 (grafica ex CarLife): prima di applicare controlla che la casella sia installata o in funzione (senza casella la
 voce non si vede) e a fine operazione scrive in chiaro cosa e' cambiato, dove sono gli originali e che serve il riavvio.

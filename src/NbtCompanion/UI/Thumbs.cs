@@ -52,7 +52,7 @@ namespace NbtCompanion.UI
         public static ListView List(int size)
         {
             ListView lv = Theme.List();
-            lv.SmallImageList = new ImageList { ImageSize = new Size(1, size + 8) };
+            lv.SmallImageList = new ImageList { ImageSize = new Size(1, Math.Min(256, Theme.S(size + 8))) };
             // drawn after the theme's text: the image sits on the cell, on a slightly lighter square
             lv.DrawSubItem += (s, e) =>
             {
@@ -61,8 +61,8 @@ namespace NbtCompanion.UI
                     return;
                 }
                 Rectangle cell = e.Bounds;
-                int box = Math.Min(size, Math.Min(cell.Width - 8, cell.Height - 6));
-                if (box <= 4)
+                int box = Math.Min(Theme.S(size), Math.Min(cell.Width - Theme.S(8), cell.Height - Theme.S(6)));
+                if (box <= Theme.S(4))
                 {
                     return;
                 }
@@ -102,6 +102,12 @@ namespace NbtCompanion.UI
         /// Dialog with a table of images side by side. columns: (title, width, isImage). rows: texts by column (the image
         /// columns take bytes instead). With cancel text: true when the first button is pressed; without: an OK only.
         /// </summary>
+        /// <summary>Working area of the primary screen: a dialog is never larger than it.</summary>
+        private static Rectangle Work()
+        {
+            return Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1366, 728);
+        }
+
         public static bool Dialog(IWin32Window owner, string title, string intro, (string Title, int Width, bool Image)[] columns,
             List<(string[] Texts, byte[]?[] Images, Color? Color)> rows, int size, string okText, string? cancelText)
         {
@@ -116,22 +122,23 @@ namespace NbtCompanion.UI
                 MinimizeBox = false,
                 ShowIcon = false,
                 ShowInTaskbar = false,
-                ClientSize = new Size(Math.Min(1180, columns.Sum(c => c.Width) + 60), Math.Min(760, 170 + rows.Count * (size + 8))),
-                MinimumSize = new Size(560, 320),
+                ClientSize = new Size(Math.Min(Math.Min(Theme.S(1180), Work().Width - Theme.S(40)), Theme.S(columns.Sum(c => c.Width) + 60)),
+                    Math.Min(Math.Min(Theme.S(760), Work().Height - Theme.S(60)), Theme.S(170 + rows.Count * (size + 8)))),
+                MinimumSize = Theme.S(560, 320),
             };
             Theme.DarkTitleBar(f);
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(16), BackColor = Theme.Back };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = Theme.P(16), BackColor = Theme.Back };
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, Theme.S(52)));
             var text = Theme.Label(intro);
-            text.MaximumSize = new Size(1100, 0);
-            text.Margin = new Padding(0, 0, 0, 10);
+            text.MaximumSize = Theme.S(1100, 0);
+            text.Margin = Theme.P(0, 0, 0, 10);
             layout.Controls.Add(text, 0, 0);
             ListView lv = List(size);
             foreach ((string Title, int Width, bool Image) c in columns)
             {
-                lv.Columns.Add(c.Title, c.Width);
+                lv.Columns.Add(c.Title, Theme.S(c.Width));
             }
             lv.BeginUpdate();
             foreach ((string[] Texts, byte[]?[] Images, Color? Color) r in rows)
@@ -143,7 +150,7 @@ namespace NbtCompanion.UI
                     if (columns[i].Image)
                     {
                         cells[i] = i < r.Images.Length && r.Images[i] == null ? "-" : "";
-                        Image? img = i < r.Images.Length ? Make(r.Images[i], size) : null;
+                        Image? img = i < r.Images.Length ? Make(r.Images[i], Theme.S(size)) : null;
                         if (img != null)
                         {
                             tag.Images[i] = img;
@@ -163,7 +170,7 @@ namespace NbtCompanion.UI
             }
             lv.EndUpdate();
             layout.Controls.Add(new Frame(lv) { Dock = DockStyle.Fill, Margin = new Padding(0) }, 0, 1);
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 12, 0, 0), BackColor = Theme.Back };
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = Theme.P(0, 12, 0, 0), BackColor = Theme.Back };
             Button ok = Theme.Button(okText, true);
             ok.DialogResult = DialogResult.OK;
             bar.Controls.Add(ok);

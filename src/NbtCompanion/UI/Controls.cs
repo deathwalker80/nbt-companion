@@ -100,7 +100,7 @@ namespace NbtCompanion.UI
                 border = _hover ? Theme.Dim : Theme.Border;
                 text = Theme.Text;
             }
-            using (GraphicsPath p = Shapes.Round(r, 7))
+            using (GraphicsPath p = Shapes.Round(r, Theme.S(7)))
             using (var b = new SolidBrush(fill))
             using (var pen = new Pen(border))
             {
@@ -111,7 +111,7 @@ namespace NbtCompanion.UI
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
             if (Focused && ShowFocusCues)
             {
-                using GraphicsPath p = Shapes.Round(new Rectangle(2, 2, Width - 5, Height - 5), 6);
+                using GraphicsPath p = Shapes.Round(new Rectangle(2, 2, Width - 5, Height - 5), Theme.S(6));
                 using var pen = new Pen(Color.FromArgb(150, Color.White)) { DashStyle = DashStyle.Dot };
                 g.DrawPath(pen, p);
             }
@@ -141,7 +141,7 @@ namespace NbtCompanion.UI
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             Cursor = Cursors.Hand;
-            Height = 44;
+            Height = Theme.S(44);
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -166,17 +166,17 @@ namespace NbtCompanion.UI
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             if (_selected || _hover)
             {
-                using GraphicsPath p = Shapes.Round(r, 8);
+                using GraphicsPath p = Shapes.Round(r, Theme.S(8));
                 using var b = new SolidBrush(_selected ? Theme.Field : Theme.Hover);
                 g.FillPath(b, p);
             }
             if (_selected)
             {
-                using GraphicsPath bar = Shapes.Round(new Rectangle(0, 9, 4, Height - 18), 2);
+                using GraphicsPath bar = Shapes.Round(new Rectangle(0, Theme.S(9), Theme.S(4), Height - Theme.S(18)), Theme.S(2));
                 using var b = new SolidBrush(Theme.Accent);
                 g.FillPath(b, bar);
             }
-            var circle = new Rectangle(14, (Height - 26) / 2, 26, 26);
+            var circle = new Rectangle(Theme.S(14), (Height - Theme.S(26)) / 2, Theme.S(26), Theme.S(26));
             using (var b = new SolidBrush(_selected ? Theme.Accent : Theme.Field))
             using (var pen = new Pen(_selected ? Theme.Accent : Theme.Border))
             {
@@ -185,7 +185,7 @@ namespace NbtCompanion.UI
             }
             TextRenderer.DrawText(g, Number, Number.Length > 1 ? Theme.Small : Theme.Bold, circle, _selected ? Color.White : Theme.Dim,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, Text, Theme.Bold, new Rectangle(50, 0, Width - 54, Height), _selected ? Color.White : Theme.Text,
+            TextRenderer.DrawText(g, Text, Theme.Bold, new Rectangle(Theme.S(50), 0, Width - Theme.S(54), Height), _selected ? Color.White : Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
     }
@@ -198,13 +198,13 @@ namespace NbtCompanion.UI
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw, true);
             Font = Theme.Small;
-            Height = 26;
-            Margin = new Padding(0, 0, 8, 0);
+            Height = Theme.S(26);
+            Margin = Theme.P(0, 0, 8, 0);
         }
 
         protected override void OnTextChanged(EventArgs e)
         {
-            Width = TextRenderer.MeasureText(Text, Font).Width + 34;
+            Width = TextRenderer.MeasureText(Text, Font).Width + Theme.S(34);
             Invalidate();
             base.OnTextChanged(e);
         }
@@ -230,9 +230,9 @@ namespace NbtCompanion.UI
             }
             using (var dot = new SolidBrush(ForeColor))
             {
-                g.FillEllipse(dot, 11, Height / 2 - 4, 8, 8);
+                g.FillEllipse(dot, Theme.S(11), Height / 2 - Theme.S(4), Theme.S(8), Theme.S(8));
             }
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(25, 0, Width - 30, Height), Theme.Text,
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.S(25), 0, Width - Theme.S(30), Height), Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine);
         }
     }
@@ -245,7 +245,7 @@ namespace NbtCompanion.UI
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Panel;
-            Padding = new Padding(16, 14, 16, 14);
+            Padding = Theme.P(16, 14, 16, 14);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -253,7 +253,7 @@ namespace NbtCompanion.UI
             Graphics g = e.Graphics;
             g.Clear(Parent?.BackColor ?? Theme.Back);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using GraphicsPath p = Shapes.Round(new Rectangle(0, 0, Width - 1, Height - 1), 10);
+            using GraphicsPath p = Shapes.Round(new Rectangle(0, 0, Width - 1, Height - 1), Theme.S(10));
             using var b = new SolidBrush(Theme.Panel);
             using var pen = new Pen(Theme.Border);
             g.FillPath(b, p);
@@ -313,8 +313,8 @@ namespace NbtCompanion.UI
             if (single)
             {
                 // size taken before docking: docked inside an empty panel the field would shrink
-                Size = new Size(inner.Width + 16, ((TextBox)inner).PreferredHeight + 10);
-                Padding = new Padding(8, 6, 8, 4);
+                Size = new Size(inner.Width + Theme.S(16), ((TextBox)inner).PreferredHeight + Theme.S(10));
+                Padding = Theme.P(8, 6, 8, 4);
                 inner.Dock = DockStyle.Fill;
                 Controls.Add(inner);
             }
@@ -341,7 +341,7 @@ namespace NbtCompanion.UI
                 return;
             }
             // wider than the visible area by the width of the native scroll bar, which stays hidden on the right
-            _inner.Bounds = new Rectangle(0, 0, _clip.ClientSize.Width + SystemInformation.VerticalScrollBarWidth, _clip.ClientSize.Height);
+            _inner.Bounds = new Rectangle(0, 0, _clip.ClientSize.Width + Theme.ScrollBarWidth, _clip.ClientSize.Height);
             _bar?.Sync();
         }
 
@@ -412,7 +412,7 @@ namespace NbtCompanion.UI
             _target = target;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw, true);
-            Width = 12;
+            Width = Theme.S(12);
             BackColor = target.BackColor;
             // the field scrolls by itself too (wheel, keys, new log lines): the bar follows
             _timer.Tick += (s, e) => Sync();
@@ -460,11 +460,11 @@ namespace NbtCompanion.UI
         {
             int track = Height - 4;
             int range = _max - _min + 1;
-            int h = Math.Max(28, (int)((long)track * _page / Math.Max(range, 1)));
+            int h = Math.Max(Theme.S(28), (int)((long)track * _page / Math.Max(range, 1)));
             h = Math.Min(h, track);
             int span = Math.Max(range - _page, 1);
             int y = 2 + (int)((long)(track - h) * (_pos - _min) / span);
-            return new Rectangle(2, y, Width - 4, h);
+            return new Rectangle(Theme.S(2), y, Width - Theme.S(4), h);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -476,7 +476,7 @@ namespace NbtCompanion.UI
                 return;
             }
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (System.Drawing.Drawing2D.GraphicsPath track = Shapes.Round(new Rectangle(3, 2, Width - 6, Height - 4), (Width - 6) / 2))
+            using (System.Drawing.Drawing2D.GraphicsPath track = Shapes.Round(new Rectangle(Theme.S(3), 2, Width - Theme.S(6), Height - 4), (Width - Theme.S(6)) / 2))
             using (var b = new SolidBrush(Theme.Panel))
             {
                 g.FillPath(b, track);
@@ -675,7 +675,7 @@ namespace NbtCompanion.UI
             {
                 return;
             }
-            int w = Math.Max(50, ClientSize.Width - 8);
+            int w = Math.Max(Theme.S(50), ClientSize.Width - Theme.S(8));
             Size sz = TextRenderer.MeasureText(_lines[e.Index].text, Font, new Size(w, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             e.ItemHeight = Math.Min(255, Math.Max(Font.Height + 2, sz.Height + 2));
         }
@@ -691,7 +691,7 @@ namespace NbtCompanion.UI
             {
                 e.Graphics.FillRectangle(b, e.Bounds);
             }
-            var r = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + 1, e.Bounds.Width - 8, e.Bounds.Height - 1);
+            var r = new Rectangle(e.Bounds.X + Theme.S(4), e.Bounds.Y + 1, e.Bounds.Width - Theme.S(8), e.Bounds.Height - 1);
             TextRenderer.DrawText(e.Graphics, _lines[e.Index].text, Font, r, _lines[e.Index].color, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left);
         }
 
@@ -749,7 +749,7 @@ namespace NbtCompanion.UI
             BackColor = Theme.Field;
             ForeColor = Theme.Text;
             Font = Theme.Body;
-            ItemHeight = Font.Height + 8;
+            ItemHeight = Font.Height + Theme.S(8);
         }
 
         /// <summary>The closed box is drawn over the native one after WM_PAINT; the opened list stays native and owner-drawn.</summary>
@@ -795,15 +795,15 @@ namespace NbtCompanion.UI
             {
                 g.DrawRectangle(pen, r);
             }
-            TextRenderer.DrawText(g, SelectedItem?.ToString() ?? "", Font, new Rectangle(8, 0, Width - 34, Height), Theme.Text,
+            TextRenderer.DrawText(g, SelectedItem?.ToString() ?? "", Font, new Rectangle(Theme.S(8), 0, Width - Theme.S(34), Height), Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             // arrow
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int cx = Width - 16;
+            int cx = Width - Theme.S(16);
             int cy = Height / 2;
             using (var b = new SolidBrush(Theme.Dim))
             {
-                g.FillPolygon(b, new[] { new Point(cx - 5, cy - 2), new Point(cx + 5, cy - 2), new Point(cx, cy + 4) });
+                g.FillPolygon(b, new[] { new Point(cx - Theme.S(5), cy - Theme.S(2)), new Point(cx + Theme.S(5), cy - Theme.S(2)), new Point(cx, cy + Theme.S(4)) });
             }
         }
 
@@ -818,7 +818,7 @@ namespace NbtCompanion.UI
             {
                 e.Graphics.FillRectangle(b, e.Bounds);
             }
-            TextRenderer.DrawText(e.Graphics, Items[e.Index]?.ToString() ?? "", Font, new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
+            TextRenderer.DrawText(e.Graphics, Items[e.Index]?.ToString() ?? "", Font, new Rectangle(e.Bounds.X + Theme.S(6), e.Bounds.Y, e.Bounds.Width - Theme.S(8), e.Bounds.Height),
                 sel ? Color.White : Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine);
         }
     }
@@ -832,10 +832,10 @@ namespace NbtCompanion.UI
         public BusyBar()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            Height = 3;
+            Height = Theme.S(3);
             _timer.Tick += (s, e) =>
             {
-                _pos = (_pos + 8) % Math.Max(1, Width + 240);
+                _pos = (_pos + Theme.S(8)) % Math.Max(1, Width + Theme.S(240));
                 Invalidate();
             };
         }
@@ -859,7 +859,7 @@ namespace NbtCompanion.UI
                 return;
             }
             using var b = new SolidBrush(Theme.Accent);
-            e.Graphics.FillRectangle(b, _pos - 240, 0, 240, Height);
+            e.Graphics.FillRectangle(b, _pos - Theme.S(240), 0, Theme.S(240), Height);
         }
 
         protected override void Dispose(bool disposing)

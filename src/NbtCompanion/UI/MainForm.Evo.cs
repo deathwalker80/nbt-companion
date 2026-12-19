@@ -40,19 +40,19 @@ namespace NbtCompanion.UI
         private Panel PageEvo()
         {
             _cbCar = Theme.Combo();
-            _cbCar.Width = 200;
+            _cbCar.Width = Theme.S(200);
             _cbCar.Items.AddRange(Cars.Cast<object>().ToArray());
             _cbCar.SelectedIndexChanged += (s, e) => FillEvoList();
             _lEvoRelease = Theme.Label(L.T("elenco non letto: \"Leggi elenco\"", "list not read: \"Read list\""), Theme.Body, Theme.Text);
             _evoList = Theme.List();
             _evoList.MultiSelect = true;
-            _evoList.Columns.Add(L.T("App", "App"), 190);
-            _evoList.Columns.Add(L.T("Pacchetto", "Package"), 120);
-            _evoList.Columns.Add(L.T("Per", "For"), 90);
-            _evoList.Columns.Add(L.T("Stato", "Status"), 130);
-            _evoList.Columns.Add(L.T("Release", "Release"), 90);
-            _evoList.Columns.Add(L.T("Installata", "Installed"), 110);
-            _evoList.Columns.Add(L.T("Esito", "Result"), 150);
+            _evoList.Columns.Add(L.T("App", "App"), Theme.S(190));
+            _evoList.Columns.Add(L.T("Pacchetto", "Package"), Theme.S(120));
+            _evoList.Columns.Add(L.T("Per", "For"), Theme.S(90));
+            _evoList.Columns.Add(L.T("Stato", "Status"), Theme.S(130));
+            _evoList.Columns.Add(L.T("Release", "Release"), Theme.S(90));
+            _evoList.Columns.Add(L.T("Installata", "Installed"), Theme.S(110));
+            _evoList.Columns.Add(L.T("Esito", "Result"), Theme.S(150));
             _evoOut = Output();
 
             var form = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Theme.Panel };
@@ -73,7 +73,7 @@ namespace NbtCompanion.UI
                 "before an update the version in use is kept as the previous one (only one), \"Remove\" moves the app to /opt/aa/plugins_off. " +
                 "Reboot by hand: hold the power button for 30 seconds. \"Download zip\" saves the zip in Documents\\NBT-Companion\\nbt-evo-apps for a USB stick."),
                 Theme.Body, Theme.Dim);
-            notes.MaximumSize = new Size(880, 0);
+            notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((form, 0), (_evoList, 60), (notes, 0), (_evoOut, 40));
             FillEvoList();
             return Page(L.T("App NBT EVO (nbt-evo-apps)", "NBT EVO apps (nbt-evo-apps)"),
