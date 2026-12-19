@@ -1003,6 +1003,23 @@ namespace NbtCompanion.UI
                 _settings.Save();
                 FillLookList();
             };
+            var presetImages = Theme.Button(L.T("Immagini F60", "F60 images"));
+            presetImages.Visible = Preset.Available;
+            presetImages.Click += (s, e) =>
+            {
+                try
+                {
+                    string folder = Preset.ExtractImages();
+                    _tImages.Text = folder;
+                    _settings.MenuLookImages = folder;
+                    _settings.Save();
+                    FillLookList(true);
+                }
+                catch (Exception ex) when (ex is StepException || ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+                {
+                    Warn(ex.Message);
+                }
+            };
             _lookList = Thumbs.List(56);
             _lookList.Columns.Add(L.T("Immagine (percorso sotto /opt/hmi/ID5/data/ro)", "Image (path under /opt/hmi/ID5/data/ro)"), 430);
             _lookList.Columns.Add(L.T("Misura", "Size"), 110);
@@ -1024,7 +1041,7 @@ namespace NbtCompanion.UI
             form.Controls.Add(FormLabel(L.T("Testo della voce", "Entry text")), 0, 1);
             form.Controls.Add(Row(_tLabel, Theme.Label(L.T("al posto di \"n. t. a. (ASIA)\" / \"CarLife\", in tutte le lingue", "instead of \"n. t. a. (ASIA)\" / \"CarLife\", in every language"), Theme.Small, Theme.Dim)), 1, 1);
             form.Controls.Add(FormLabel(L.T("Immagini", "Images")), 0, 2);
-            form.Controls.Add(Row(_tImages, browse, noImages), 1, 2);
+            form.Controls.Add(Row(_tImages, browse, noImages, presetImages), 1, 2);
             form.Controls.Add(FormLabel(L.T("Predefinite", "Defaults")), 0, 3);
             form.Controls.Add(Row(_useDefault, _lookDef), 1, 3);
             form.Controls.Add(FormLabel(L.T("Testata", "Head unit")), 0, 4);
@@ -1042,7 +1059,10 @@ namespace NbtCompanion.UI
                     "(anche le tre immagini CarLifePad delle BMW, se le lasci li'). " +
                     "Immagine di Media/Radio provata solo sulla MINI F60 (NBTevo_Y21432J, ID6 light); su BMW lo stesso file e' usato anche da altre anteprime e non e' provata. " +
                     "Per passare a un kit nuovo basta \"Applica\" con la stessa marca: riparte dalla copia di fabbrica, senza ripristino. " +
-                    "NBT Companion non contiene immagini: i PNG da inserire (gli originali, il logo Android Auto o altri) li sceglie chi lo usa, in una cartella con la stessa struttura di images/ del kit. " +
+                    (Preset.Available
+                        ? "Questa build contiene le immagini della MINI F60 di DeathWalkeR (pulsante \"Immagini F60\", preimpostate al primo avvio): casella a colori, icone del menu grigie, " +
+                          "voce di Media/Radio grigia, immagine grande di Media/Radio col logo Android Auto, batteria nascosta. Si possono sempre cambiare con \"Cartella immagini...\". "
+                        : "NBT Companion non contiene immagini: i PNG da inserire (gli originali, il logo Android Auto o altri) li sceglie chi lo usa, in una cartella con la stessa struttura di images/ del kit. ") +
                     "\"Leggi la testata\" (sola lettura) dice se la casella c'e', mostra le immagini in vettura accanto a quelle da inserire e se sono originali o cambiate da un kit; " +
                     "doppio clic su una riga per vederle grandi. Le immagini da inserire si salvano come predefinite per marca + versione software della testata e vengono riproposte alla testata uguale.",
                     "Changes the CarLife entry that the Android Auto tile brings up (page 5): without the tile the entry is not shown and you will see no change. " +
@@ -1055,7 +1075,10 @@ namespace NbtCompanion.UI
                     "(the three BMW CarLifePad images too, if you leave them there). " +
                     "Media/Radio picture tested only on the MINI F60 (NBTevo_Y21432J, ID6 light); on BMW the same file is used by other previews too and it is not tested. " +
                     "To move to a new kit just \"Apply\" with the same brand: it starts again from the factory copy, no restore needed. " +
-                    "NBT Companion holds no images: the PNGs to install (the originals, the Android Auto logo or others) are chosen by whoever uses it, in a folder with the same layout as the kit's images/. " +
+                    (Preset.Available
+                        ? "This build holds the images of DeathWalkeR's MINI F60 (button \"F60 images\", preset at the first start): colour tile, grey menu icons, " +
+                          "grey Media/Radio entry, big Media/Radio picture with the Android Auto logo, battery hidden. \"Images folder...\" can always change them. "
+                        : "NBT Companion holds no images: the PNGs to install (the originals, the Android Auto logo or others) are chosen by whoever uses it, in a folder with the same layout as the kit's images/. ") +
                     "\"Read the head unit\" (read only) says whether the tile is there, shows the images in the car next to the ones to install and whether they are original or changed by a kit; " +
                     "double-click a row to see them big. The images to install are saved as defaults for brand + head-unit software version and offered again for the same head unit."),
                 content,

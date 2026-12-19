@@ -188,6 +188,8 @@ namespace NbtCompanion.Core
         public string PlusApp { get; set; } = "nbt";
         public string ApprovedUnlockerCommit { get; set; } = "";
         public string ApprovedUnlockerSha256 { get; set; } = "";
+        /// <summary>Name of the preset already taken as settings (Preset.ApplyFirstRun), so it is taken only once.</summary>
+        public string PresetApplied { get; set; } = "";
 
         public static Settings Load()
         {

@@ -45,6 +45,7 @@ namespace NbtCompanion.UI
         {
             _settings = Settings.Load();
             L.English = _settings.Language == "en";
+            Preset.ApplyFirstRun(_settings);
             Text = "NBT Companion " + AppInfo.Version + " by DeathWalkeR";
             BackColor = Theme.Back;
             ForeColor = Theme.Text;
