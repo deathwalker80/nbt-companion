@@ -404,10 +404,10 @@ namespace NbtCompanion.UI
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 3,
                 BackColor = Theme.Back,
             };
-            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -429,14 +429,22 @@ namespace NbtCompanion.UI
             }
             var desc = Theme.Label(description, Theme.Body, Theme.Dim);
             desc.Margin = Theme.P(0, 0, 0, 10);
-            t.Controls.Add(desc, 0, 1);
+            var body = new TableLayoutPanel { ColumnCount = 1, RowCount = 2, Margin = new Padding(0), BackColor = Theme.Back };
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            body.Controls.Add(desc, 0, 0);
             // the description wraps at the width of the page (at most DescWidth), never cut on the right
-            t.SizeChanged += (s, e) => desc.MaximumSize = new Size(DescMax(t.ClientSize.Width), 0);
+            body.SizeChanged += (s, e) => desc.MaximumSize = new Size(DescMax(body.ClientSize.Width), 0);
             var card = new Card { Dock = DockStyle.Fill, Margin = new Padding(0) };
             Control inner = content is TextBox || content is ListView ? new Frame(content) : content;
             inner.Dock = DockStyle.Fill;
             card.Controls.Add(inner);
-            t.Controls.Add(card, 0, 2);
+            body.Controls.Add(card, 0, 1);
+            // height of description and card at a given width: below it they scroll inside the page
+            int BodyNeed(int w) => TextHeight(description, Theme.Body, DescMax(w)) + desc.Margin.Vertical
+                + card.Padding.Vertical + MinHeight(inner, w - card.Padding.Horizontal);
+            t.Controls.Add(new ScrollPane(body, BodyNeed) { Dock = DockStyle.Fill }, 0, 1);
             // buttons always in the same order; on a narrow window they go to a second line instead of being cut
             var bar = new FlowLayoutPanel
             {
@@ -454,15 +462,14 @@ namespace NbtCompanion.UI
                 bar.Controls.Add(b);
                 _actions.Add(b);
             }
-            t.Controls.Add(bar, 0, 3);
+            t.Controls.Add(bar, 0, 2);
             var p = new Panel { Dock = DockStyle.Fill };
             p.Controls.Add(t);
-            // height the page needs at a given width: title, description wrapped at that width, the card with the
-            // least room of its content, the buttons (wrapped too); used by FitToScreen
+            // height the page needs at a given width: title, description and card (at most BodyMin, the rest scrolls),
+            // the buttons (wrapped too); used by FitToScreen
             p.Tag = new PageNeed(
                 w => top.GetPreferredSize(Size.Empty).Height + top.Margin.Vertical
-                    + TextHeight(description, Theme.Body, DescMax(w)) + desc.Margin.Vertical
-                    + card.Padding.Vertical + MinHeight(inner, w - card.Padding.Horizontal)
+                    + Math.Min(Theme.S(BodyMin), BodyNeed(w))
                     + bar.GetPreferredSize(new Size(w, 0)).Height,
                 () => Math.Max(top.GetPreferredSize(Size.Empty).Width, MinWidth(inner) + card.Padding.Horizontal));
             return p;

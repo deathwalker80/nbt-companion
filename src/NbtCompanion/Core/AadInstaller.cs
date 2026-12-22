@@ -24,6 +24,10 @@ namespace NbtCompanion.Core
         /// <summary>kombi-player next to the installed nbt-aad (NBT-AAD v1.9.131 and later).</summary>
         public bool PlayerPresent { get; set; }
         public string PlayerSha { get; set; } = "";
+        /// <summary>Size of kombi-player on the unit (0 = empty file).</summary>
+        public long PlayerSize { get; set; }
+        /// <summary>kombi-player has the execute permission ([ -x ] on hu-omap); true when not read.</summary>
+        public bool PlayerExec { get; set; } = true;
         /// <summary>Plain words on kombi-player against the installed release; "" when nothing to say (older release, none on the unit).</summary>
         public string PlayerText { get; set; } = "";
 
@@ -128,7 +132,8 @@ namespace NbtCompanion.Core
             var s = new InstalledAad();
             hu.OmapShell("ls -l " + HeadUnit.AaDir + "/ " + HeadUnit.PluginDir + "/ " + PkgAppDir + "/", 30);
             CmdResult have = hu.OmapShell("for f in " + HeadUnit.AaDir + "/nbt-aad.old " + HeadUnit.AaDir + "/NbtAad.old " + HeadUnit.AaDir
-                + "/nbt-aad.env " + PkgDataDir + "/nbt-aad.env; do if [ -e $f ]; then echo HAVE $f; fi; done; if [ -x " + PkgAppDir + "/nbt-aad ]; then echo HAVE-PKG; fi", 30);
+                + "/nbt-aad.env " + PkgDataDir + "/nbt-aad.env; do if [ -e $f ]; then echo HAVE $f; fi; done; if [ -x " + PkgAppDir + "/nbt-aad ]; then echo HAVE-PKG; fi"
+                + "; for f in " + HeadUnit.AaDir + "/kombi-player " + PkgAppDir + "/kombi-player; do if [ -f $f ]; then if [ -x $f ]; then echo PLAYER-X $f; else echo PLAYER-NOX $f; fi; fi; done", 30);
             string text = have.Text;
             s.Package = text.Contains("HAVE-PKG");
             s.OldDaemon = text.Contains("HAVE " + HeadUnit.AaDir + "/nbt-aad.old");
@@ -151,11 +156,14 @@ namespace NbtCompanion.Core
                     s.ReleaseName = rn;
                 }
             }
-            byte[]? player = hu.Download((s.Package ? PkgAppDir : HeadUnit.AaDir) + "/kombi-player");
+            string playerPath = (s.Package ? PkgAppDir : HeadUnit.AaDir) + "/kombi-player";
+            byte[]? player = hu.Download(playerPath);
             if (player != null)
             {
                 s.PlayerPresent = true;
                 s.PlayerSha = Hash.Sha256(player);
+                s.PlayerSize = player.Length;
+                s.PlayerExec = !text.Contains("PLAYER-NOX " + playerPath);
             }
             GhRelease? rel = releases?.FirstOrDefault(r => s.DaemonPresent && r.Asset("nbt-aad")?.Sha256 == s.DaemonSha);
             s.PlayerText = PlayerTextFor(s, rel?.Asset("kombi-player"));
@@ -190,6 +198,22 @@ namespace NbtCompanion.Core
             {
                 return "";
             }
+            if (s.PlayerPresent && s.PlayerSize == 0)
+            {
+                return L.T("kombi-player VUOTO (0 byte): reinstalla NBT-AAD da questa pagina",
+                    "kombi-player EMPTY (0 bytes): reinstall NBT-AAD from this page");
+            }
+            string text = PlayerSameText(s, releasePlayer);
+            if (s.PlayerPresent && !s.PlayerExec)
+            {
+                text += L.T(", ma NON ESEGUIBILE (manca il permesso di esecuzione: niente mappa su quadro e HUD; reinstalla NBT-AAD da questa pagina)",
+                    ", but NOT EXECUTABLE (no execute permission: no map in the cluster and HUD; reinstall NBT-AAD from this page)");
+            }
+            return text;
+        }
+
+        private static string PlayerSameText(InstalledAad s, GhAsset? releasePlayer)
+        {
             if (releasePlayer == null)
             {
                 return s.PlayerPresent ? "kombi-player " + L.T("presente", "present") : "";

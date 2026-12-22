@@ -68,6 +68,29 @@ namespace NbtCompanion.Core
         /// <summary>The author says not to combine it with a running NBT-AAD.</summary>
         public bool NotWithNbtAad { get; set; }
 
+        /// <summary>
+        /// The author has not tried it together with NBT-AAD: not refused, but said before opening when NBT-AAD is on the
+        /// head unit (Italian, English). Empty = nothing to say.
+        /// </summary>
+        public string UntestedWithNbtAadIt { get; set; } = "";
+        public string UntestedWithNbtAadEn { get; set; } = "";
+
+        /// <summary>Oldest release offered (tag), with the reason; empty = all. Older releases are left out of the list.</summary>
+        public string MinTag { get; set; } = "";
+        public string MinWhyIt { get; set; } = "";
+        public string MinWhyEn { get; set; } = "";
+
+        /// <summary>
+        /// Name ending of the author's signature file next to the asset (e.g. ".sig.json"): when the release has it, its
+        /// file name, size and SHA-256 must be the downloaded file's. Empty = none.
+        /// </summary>
+        public string SigSuffix { get; set; } = "";
+
+        /// <summary>The author's install record on hu-omap (key=value lines), read with the markers; empty = none.</summary>
+        public string RecordPath { get; set; } = "";
+
+        public string UntestedWithNbtAad => L.T(UntestedWithNbtAadIt, UntestedWithNbtAadEn);
+        public string MinWhy => L.T(MinWhyIt, MinWhyEn);
         public string What => L.T(WhatIt, WhatEn);
         public string Needs => L.T(NeedsIt, NeedsEn);
         public string Tested => L.T(TestedIt, TestedEn);
@@ -95,6 +118,9 @@ namespace NbtCompanion.Core
     {
         public HashSet<string> Present { get; } = new HashSet<string>(StringComparer.Ordinal);
         public bool NbtAad { get; set; }
+
+        /// <summary>Install records read (app id, key -> value); an app present without its record has no entry.</summary>
+        public Dictionary<string, Dictionary<string, string>> Records { get; } = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
 
         /// <summary>
         /// Car from the brands of the HMI (EvoApps.CarFromBrands): "" when the HMI holds both MINI and BMW, as some
@@ -229,13 +255,19 @@ namespace NbtCompanion.Core
                 Brands = new[] { "bmw", "mini" }, Generations = "ID5, ID6",
                 WhatIt = "Menu CarPlay Advanced Settings in Media/Radio e indicazioni di CarPlay su quadro e HUD; su ID5 CarPlay a schermo intero e comandi col controller.",
                 WhatEn = "CarPlay Advanced Settings menu in Media/Radio and CarPlay directions on cluster and HUD; on ID5 full-screen CarPlay and controller input.",
-                NeedsIt = "BMW o MINI con NBT EVO ID5/ID6 e CarPlay; SSH aperto; un computer con sh e ssh (Mac, Linux o WSL di Windows).",
-                NeedsEn = "BMW or MINI with NBT EVO ID5/ID6 and CarPlay; SSH open; a computer with sh and ssh (Mac, Linux or Windows WSL).",
+                NeedsIt = "BMW o MINI con NBT EVO ID5/ID6 e CarPlay; SSH aperto. Si scaricano solo le release dalla 2.0.0-rc.1 in poi.",
+                NeedsEn = "BMW or MINI with NBT EVO ID5/ID6 and CarPlay; SSH open. Only releases from 2.0.0-rc.1 on are downloaded.",
                 TestedIt = "MINI F54 8.8\" (HMI 1703), BMW F30 ID5 1803 (vedi il progetto)", TestedEn = "MINI F54 8.8\" (HMI 1703), BMW F30 ID5 1803 (see the project)",
-                HowIt = "Nessun installatore Windows: dalla cartella scaricata si lancia \"sh carplay-advanced.sh install\" (prima --dry-run), che fa copie di riserva e chiede prima di cambiare.",
-                HowEn = "No Windows installer: from the downloaded folder run \"sh carplay-advanced.sh install\" (--dry-run first), which backs up and asks before changing.",
-                Kind = ThirdKind.Manual, Asset = @"^nbtevo-carplay-advanced\.zip$",
+                HowIt = "carplay-advanced.exe dell'autore (doppio clic): chiede cosa fare (installa, stato, disinstalla, riavvia, controllo), fa copie di riserva e chiede prima di cambiare.",
+                HowEn = "The author's carplay-advanced.exe (double-click): asks what to do (install, status, uninstall, restart, check), backs up and asks before changing.",
+                Kind = ThirdKind.WindowsZip, Asset = @"^nbtevo-carplay-advanced\.zip$", Launch = "carplay-advanced.exe",
                 Markers = new[] { "/var/opt/hmi/data/rw/Plugins/CarPlayMenu" }, Group = CarPlayGroup,
+                MinTag = "v2.0.0-rc.1",
+                MinWhyIt = "prima della 2.0.0-rc.1 l'installazione solo frecce (--hud) non aveva la protezione dal boot loop (avviso dell'autore nel README) e non c'era carplay-advanced.exe",
+                MinWhyEn = "before 2.0.0-rc.1 the turn-by-turn only install (--hud) had no bootloop guard (the author's warning in the README) and there was no carplay-advanced.exe",
+                SigSuffix = ".sig.json", RecordPath = "/var/opt/hmi/data/rw/carplaymenu/install_record",
+                UntestedWithNbtAadIt = "l'autore scrive che non e' stato provato insieme a NBT-AAD: usano gli stessi canali verso quadro e HUD (HUDTerminal, guida KOMBI)",
+                UntestedWithNbtAadEn = "the author writes it has not been tested together with NBT-AAD: both use the same cluster and HUD channels (HUDTerminal, KOMBI guidance)",
             },
             new ThirdApp
             {
@@ -275,7 +307,75 @@ namespace NbtCompanion.Core
         /// <summary>Releases of the app newest first; the asset to download in each is the one that matches.</summary>
         public static List<GhRelease> Releases(ThirdApp app)
         {
-            return GitHub.Releases(app.Repo).Where(r => AssetOf(app, r) != null).ToList();
+            return Offered(app, GitHub.Releases(app.Repo));
+        }
+
+        /// <summary>The releases with the file to download, MinTag and newer.</summary>
+        public static List<GhRelease> Offered(ThirdApp app, IEnumerable<GhRelease> all)
+        {
+            return all.Where(r => AssetOf(app, r) != null && (app.MinTag.Length == 0 || CompareTags(r.Tag, app.MinTag) >= 0)).ToList();
+        }
+
+        /// <summary>
+        /// Order of two version tags (v1.5.3, v2.0.0-beta.19, v2.0.0-rc.1): numbers part by part, then a version without a
+        /// pre-release part after one with it, pre-release parts compared as numbers or as text.
+        /// </summary>
+        public static int CompareTags(string a, string b)
+        {
+            static (string[] main, string[] pre) Split(string t)
+            {
+                t = t.Trim();
+                if (t.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+                {
+                    t = t.Substring(1);
+                }
+                int plus = t.IndexOf('+');
+                if (plus >= 0)
+                {
+                    t = t.Substring(0, plus);
+                }
+                int dash = t.IndexOf('-');
+                string main = dash >= 0 ? t.Substring(0, dash) : t;
+                string pre = dash >= 0 ? t.Substring(dash + 1) : "";
+                return (main.Split('.'), pre.Length > 0 ? pre.Split('.') : Array.Empty<string>());
+            }
+            static int Part(string x, string y)
+            {
+                bool nx = long.TryParse(x, out long vx);
+                bool ny = long.TryParse(y, out long vy);
+                if (nx && ny)
+                {
+                    return vx.CompareTo(vy);
+                }
+                if (nx != ny)
+                {
+                    return nx ? -1 : 1;
+                }
+                return string.CompareOrdinal(x.ToLowerInvariant(), y.ToLowerInvariant());
+            }
+            var (ma, pa) = Split(a);
+            var (mb, pb) = Split(b);
+            for (int i = 0; i < Math.Max(ma.Length, mb.Length); i++)
+            {
+                int c = Part(i < ma.Length ? ma[i] : "0", i < mb.Length ? mb[i] : "0");
+                if (c != 0)
+                {
+                    return Math.Sign(c);
+                }
+            }
+            if (pa.Length == 0 || pb.Length == 0)
+            {
+                return pa.Length == pb.Length ? 0 : pa.Length == 0 ? 1 : -1;
+            }
+            for (int i = 0; i < Math.Min(pa.Length, pb.Length); i++)
+            {
+                int c = Part(pa[i], pb[i]);
+                if (c != 0)
+                {
+                    return Math.Sign(c);
+                }
+            }
+            return pa.Length.CompareTo(pb.Length);
         }
 
         public static GhAsset? AssetOf(ThirdApp app, GhRelease r)
@@ -306,13 +406,42 @@ namespace NbtCompanion.Core
                 // no quotes: OmapShell refuses them, and the paths have no spaces
                 sb.Append("if [ -e " + p + " ]; then echo NBTC-HAS " + p + "; fi; ");
             }
+            foreach (ThirdApp a in Catalogue.Where(a => a.RecordPath.Length > 0))
+            {
+                // the author's install record, read only (cat of a small key=value file)
+                sb.Append("if [ -f " + a.RecordPath + " ]; then echo NBTC-REC-BEGIN " + a.Id + "; cat " + a.RecordPath + "; echo; echo NBTC-REC-END " + a.Id + "; fi; ");
+            }
             CmdResult r = hu.OmapShell(sb.ToString(), 30);
             var found = new HashSet<string>(StringComparer.Ordinal);
+            string recId = "";
+            Dictionary<string, string>? rec = null;
             foreach (string line in r.Text.Replace("\r", "").Split('\n'))
             {
                 if (line.StartsWith("NBTC-HAS ", StringComparison.Ordinal))
                 {
                     found.Add(line.Substring(9).Trim());
+                }
+                else if (line.StartsWith("NBTC-REC-BEGIN ", StringComparison.Ordinal))
+                {
+                    recId = line.Substring(15).Trim();
+                    rec = new Dictionary<string, string>(StringComparer.Ordinal);
+                }
+                else if (line.StartsWith("NBTC-REC-END ", StringComparison.Ordinal))
+                {
+                    if (rec != null && recId == line.Substring(13).Trim() && Find(recId) != null)
+                    {
+                        st.Records[recId] = rec;
+                    }
+                    recId = "";
+                    rec = null;
+                }
+                else if (rec != null)
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq > 0)
+                    {
+                        rec[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                    }
                 }
             }
             foreach (ThirdApp a in Catalogue)
@@ -324,6 +453,10 @@ namespace NbtCompanion.Core
             }
             st.NbtAad = NbtAadMarkers.Any(found.Contains);
             st.Read = true;
+            foreach (KeyValuePair<string, Dictionary<string, string>> kv in st.Records)
+            {
+                Log.Write(Find(kv.Key)!.Name + ": registro d'installazione dell'autore: " + string.Join(", ", kv.Value.Select(x => x.Key + "=" + x.Value)));
+            }
             Log.Write("App di altri autori sulla testata: " + (st.Present.Count > 0 ? string.Join(", ", st.Present) : "nessuna riconosciuta")
                 + "; NBT-AAD " + (st.NbtAad ? "presente" : "assente") + "; auto " + (st.Car.Length > 0 ? st.Car : "non riconosciuta")
                 + " (percorsi trovati: " + (found.Count > 0 ? string.Join(" ", found) : "nessuno") + ")");
@@ -373,6 +506,43 @@ namespace NbtCompanion.Core
             return "";
         }
 
+        /// <summary>
+        /// What to say about this app on this head unit without refusing it: an install that the author asks to update,
+        /// a combination with NBT-AAD the author has not tried. Empty list = nothing.
+        /// </summary>
+        public static List<string> Notes(ThirdApp app, ThirdState? st)
+        {
+            var notes = new List<string>();
+            if (st == null || !st.Read)
+            {
+                return notes;
+            }
+            if (app.UntestedWithNbtAad.Length > 0 && st.NbtAad && !app.NotWithNbtAad)
+            {
+                notes.Add(L.T("c'e' NBT-AAD: ", "NBT-AAD is there: ") + app.UntestedWithNbtAad);
+            }
+            if (app.MinTag.Length > 0 && app.RecordPath.Length > 0 && st.Present.Contains(app.Id))
+            {
+                st.Records.TryGetValue(app.Id, out Dictionary<string, string>? rec);
+                string ver = rec != null && rec.TryGetValue("version", out string? v) ? v : "";
+                string mode = rec != null && rec.TryGetValue("mode", out string? m) ? m : "";
+                if (rec == null || ver.Length == 0)
+                {
+                    notes.Add(L.T("installata da un installatore senza registro (precedente alla 2.0): non si sa se e' l'installazione solo frecce (--hud), che prima della ",
+                        "installed by an installer without a record (older than 2.0): it is not known whether it is the turn-by-turn only install (--hud), which before ")
+                        + app.MinTag.TrimStart('v') + L.T(" non aveva la protezione dal boot loop. L'autore chiede di aggiornarla: apri l'installatore e scegli install",
+                        " had no bootloop guard. The author asks to update it: open the installer and choose install"));
+                }
+                else if (CompareTags(ver, app.MinTag) < 0 && mode == "hud")
+                {
+                    notes.Add(L.T("installata la ", "installed: ") + ver + L.T(" solo frecce (--hud), senza protezione dal boot loop: l'autore chiede di aggiornarla alla ",
+                        " turn-by-turn only (--hud), without bootloop guard: the author asks to update it to ")
+                        + app.MinTag.TrimStart('v') + L.T(" o successiva (le impostazioni restano)", " or newer (settings are kept)"));
+                }
+            }
+            return notes;
+        }
+
         /// <summary>Folder of the downloaded release on the PC (one per app and tag).</summary>
         public static string Folder(ThirdApp app, GhRelease r)
         {
@@ -392,6 +562,7 @@ namespace NbtCompanion.Core
         {
             GhAsset asset = AssetOf(app, r) ?? throw new StepException(app.Name + " " + r.Tag + L.T(": la release non ha il file da scaricare.", ": the release has no file to download."));
             byte[] data = GitHub.DownloadAsset(r, asset, false);
+            CheckSignatureFile(app, r, asset, data);
             string dir = Folder(app, r);
             if (Directory.Exists(dir))
             {
@@ -416,6 +587,66 @@ namespace NbtCompanion.Core
                 return unpacked;
             }
             return app.Kind == ThirdKind.WindowsExe ? file : dir;
+        }
+
+        /// <summary>
+        /// The author's signature file next to the asset (SigSuffix), when the release has it: its file, size and SHA-256
+        /// must be the downloaded file's. The signature itself is not checked here (the author's public key is not in NBT
+        /// Companion); the author's installer and GitHub's SHA-256 stay the checks.
+        /// </summary>
+        public static void CheckSignatureFile(ThirdApp app, GhRelease r, GhAsset asset, byte[] data)
+        {
+            if (app.SigSuffix.Length == 0)
+            {
+                return;
+            }
+            GhAsset? sig = r.Assets.FirstOrDefault(a => string.Equals(a.Name, asset.Name + app.SigSuffix, StringComparison.OrdinalIgnoreCase));
+            if (sig == null)
+            {
+                Log.Write(app.Name + " " + r.Tag + ": nessun file " + asset.Name + app.SigSuffix + " nella release");
+                return;
+            }
+            byte[] raw = GitHub.DownloadAsset(r, sig, false);
+            CheckSignatureText(app, r, asset, data, Encoding.UTF8.GetString(raw));
+        }
+
+        public static void CheckSignatureText(ThirdApp app, GhRelease r, GhAsset asset, byte[] data, string json)
+        {
+            string bad = "";
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                System.Text.Json.JsonElement root = doc.RootElement;
+                string file = root.TryGetProperty("file", out var f) ? f.GetString() ?? "" : "";
+                long size = root.TryGetProperty("size", out var z) && z.TryGetInt64(out long zv) ? zv : -1;
+                string sha = root.TryGetProperty("sha256", out var h) ? (h.GetString() ?? "").ToLowerInvariant() : "";
+                string tag = root.TryGetProperty("tag", out var t) ? t.GetString() ?? "" : "";
+                if (file != asset.Name)
+                {
+                    bad = L.T("nomina il file ", "names the file ") + file;
+                }
+                else if (size != data.Length)
+                {
+                    bad = L.T("dichiara ", "declares ") + size + L.T(" byte, scaricati ", " bytes, downloaded ") + data.Length;
+                }
+                else if (sha != Hash.Sha256(data))
+                {
+                    bad = L.T("SHA-256 diverso: ", "different SHA-256: ") + sha;
+                }
+                else if (tag.Length > 0 && tag != r.Tag)
+                {
+                    bad = L.T("e' della release ", "is of release ") + tag;
+                }
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                bad = L.T("non leggibile: ", "not readable: ") + ex.Message;
+            }
+            if (bad.Length > 0)
+            {
+                throw new StepException(app.Name + " " + r.Tag + ": " + asset.Name + app.SigSuffix + " " + bad + L.T(". Non apro nulla.", ". Nothing opened."));
+            }
+            Log.Write(app.Name + " " + r.Tag + ": " + asset.Name + app.SigSuffix + " dell'autore: nome, dimensione e SHA-256 uguali al file scaricato");
         }
 
         private static void Unzip(byte[] data, string target)

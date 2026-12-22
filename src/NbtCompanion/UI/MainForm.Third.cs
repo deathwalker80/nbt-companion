@@ -161,6 +161,10 @@ namespace NbtCompanion.UI
                 string on = _thirdState == null ? "-" : _thirdState.Present.Contains(a.Id) ? L.T("presente", "present") : L.T("assente", "absent");
                 string refusal = ThirdParty.Refusal(a, _thirdState, _thirdCar);
                 string can = refusal.Length == 0 ? (r != null ? L.T("si'", "yes") : L.T("si', dopo \"Aggiorna elenco\"", "yes, after \"Refresh list\"")) : refusal;
+                if (refusal.Length == 0 && ThirdParty.Notes(a, _thirdState).Count > 0)
+                {
+                    can += L.T(" (leggi i dettagli)", " (read the details)");
+                }
                 var it = new ListViewItem(new[] { a.Name, a.Author, a.BrandsText, a.Generations, KindText(a), rel, on, can }) { Tag = a.Id };
                 it.ForeColor = refusal.Length == 0 ? Theme.Text : Theme.Dim;
                 _thirdList.Items.Add(it);
@@ -202,6 +206,16 @@ namespace NbtCompanion.UI
             {
                 sb.AppendLine(L.T("L'autore dice di non usarla insieme a NBT-AAD.", "The author says not to use it together with NBT-AAD."));
             }
+            if (a.MinTag.Length > 0)
+            {
+                sb.AppendLine(L.T("Release offerte: dalla ", "Releases offered: from ") + a.MinTag + L.T(" in poi, perche' ", " on, because ") + a.MinWhy + ".");
+            }
+            if (a.SigSuffix.Length > 0)
+            {
+                sb.AppendLine(L.T("Se la release ha il file ", "When the release has the file ") + "<zip>" + a.SigSuffix
+                    + L.T(" dell'autore, il suo nome, dimensione e SHA-256 devono essere quelli del file scaricato.",
+                        " of the author, its name, size and SHA-256 must be the downloaded file's."));
+            }
             sb.AppendLine();
             GhRelease? r = ThirdRelease(a);
             if (r != null)
@@ -226,6 +240,10 @@ namespace NbtCompanion.UI
             sb.AppendLine(refusal.Length == 0
                 ? L.T("Controlli sulla testata: superati.", "Head-unit checks: passed.")
                 : L.T("Non si apre: ", "Not opened: ") + refusal + ".");
+            foreach (string n in ThirdParty.Notes(a, _thirdState))
+            {
+                sb.AppendLine(L.T("Attenzione: ", "Warning: ") + n + ".");
+            }
             _thirdOut.Text = sb.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n");
         }
 
@@ -246,7 +264,8 @@ namespace NbtCompanion.UI
             string what = a.Kind == ThirdKind.Manual
                 ? L.T("scarico ", "I download ") + a.Name + " " + r.Tag + L.T(" e apro la cartella: l'installazione si fa a mano come dice l'autore (", " and open the folder: it is installed by hand as the author says (") + a.How + ")"
                 : L.T("scarico ", "I download ") + a.Name + " " + r.Tag + L.T(" e apro l'installatore di ", " and open the installer of ") + a.Author;
-            if (!Confirm(what + ".\n\n" + L.T(
+            string notes = string.Concat(ThirdParty.Notes(a, _thirdState).Select(n => L.T("Attenzione: ", "Warning: ") + n + ".\n\n"));
+            if (!Confirm(what + ".\n\n" + notes + L.T(
                 "Da quel momento lavora il programma dell'autore: NBT Companion non scrive nulla sulla testata. L'installatore chiede la password SSH (quella di pagina 1). Procedo?",
                 "From then on the author's program works: NBT Companion writes nothing to the head unit. The installer asks for the SSH password (the one on page 1). Go ahead?")))
             {
@@ -269,6 +288,10 @@ namespace NbtCompanion.UI
                 if (refusal.Length > 0)
                 {
                     throw new StepException(a.Name + L.T(": non si apre: ", ": not opened: ") + refusal + ".");
+                }
+                foreach (string n in ThirdParty.Notes(a, _thirdState))
+                {
+                    Log.Write("ATTENZIONE " + a.Name + ": " + n);
                 }
                 string path = ThirdParty.Prepare(a, r);
                 _thirdFolders[a.Id] = ThirdParty.Folder(a, r);

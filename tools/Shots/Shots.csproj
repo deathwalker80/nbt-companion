@@ -16,8 +16,8 @@
     <LangVersion>12.0</LangVersion>
     <RootNamespace>NbtCompanion</RootNamespace>
     <AssemblyName>NBT-Companion-Shots</AssemblyName>
-    <Version>1.3.2</Version>
-    <InformationalVersion>1.3.2</InformationalVersion>
+    <Version>1.3.3</Version>
+    <InformationalVersion>1.3.3</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

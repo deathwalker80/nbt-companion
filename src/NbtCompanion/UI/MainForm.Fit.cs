@@ -28,7 +28,8 @@ namespace NbtCompanion.UI
 
     /// <summary>
     /// Fit to the screen, by computation and not by eye (as Entry Plus 1.0.6): every page says how high it must be at a
-    /// given width (title, description wrapped at that width, its fields at their least room, buttons wrapped) and how
+    /// given width (title, description wrapped at that width, its fields at their least room, buttons wrapped; at most BodyMin for description and card, which
+    /// scroll inside the page when they need more) and how
     /// wide it must be at least; the window adds header, state chips, the page list and the least log. If the window has
     /// not that room, it is maximized; if a maximized window has not it either, text and sizes are reduced by the exact
     /// ratio and measured again, until everything fits (down to Theme.MinZoom). The window can then not be made smaller
@@ -48,6 +49,16 @@ namespace NbtCompanion.UI
         /// <summary>Least rows of a list and lines of an output field that a page must show.</summary>
         private const int MinListRows = 5;
         private const int MinOutputLines = 4;
+
+        /// <summary>Room at 100% that description and card of a page must have; what needs more scrolls inside the page.</summary>
+        private const int BodyMin = 380;
+
+        /// <summary>
+        /// Width a label was designed with (0 = none). Its MaximumSize cannot tell: WrapToWidth changes it, and on a page
+        /// not shown yet it holds the width of a table never laid out.
+        /// </summary>
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Label, object> DesignWidth =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Label, object>();
 
         /// <summary>Least and starting height of the log at 100%.</summary>
         private const int LogMin = 100;
@@ -87,6 +98,7 @@ namespace NbtCompanion.UI
                 return;
             }
             int design = l.MaximumSize.Width;
+            DesignWidth.AddOrUpdate(l, design);
             t.SizeChanged += (s, e) =>
             {
                 int room = Math.Max(Theme.S(120), t.ClientSize.Width - t.Padding.Horizontal - l.Margin.Horizontal);
@@ -119,7 +131,8 @@ namespace NbtCompanion.UI
         {
             if (c is Label l && l.AutoSize)
             {
-                int w = l.MaximumSize.Width > 0 ? Math.Min(l.MaximumSize.Width, width) : width;
+                int design = DesignWidth.TryGetValue(l, out object? d) ? (int)d : l.MaximumSize.Width;
+                int w = design > 0 ? Math.Min(design, width) : width;
                 return TextHeight(l.Text, l.Font, w) + l.Padding.Vertical;
             }
             return c.GetPreferredSize(new Size(width, 0)).Height;

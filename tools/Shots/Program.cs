@@ -91,9 +91,16 @@ namespace NbtCompanion.Shots
                 string file = Path.Combine(data, a.Id + ".json");
                 if (File.Exists(file))
                 {
-                    third[a.Id] = GitHub.ParseReleases(File.ReadAllText(file)).Where(r => ThirdParty.AssetOf(a, r) != null).OrderByDescending(r => r.Published).ToList();
+                    third[a.Id] = ThirdParty.Offered(a, GitHub.ParseReleases(File.ReadAllText(file))).OrderByDescending(r => r.Published).ToList();
                 }
             }
+            // page 13 with a head unit as the preview needs it (simulated, nothing is read): MINI, CarPlay Advanced installed
+            // without the author's install record and NBT-AAD present, so the warnings of 1.3.3 show
+            var sim = new ThirdState { Car = "mini", Read = true, NbtAad = true };
+            sim.Present.Add("cpadvanced");
+            typeof(MainForm).GetField("_thirdState", Any)!.SetValue(f, sim);
+            typeof(MainForm).GetField("_thirdCar", Any)!.SetValue(f, "mini");
+            typeof(MainForm).GetMethod("SelectThirdCar", Any)!.Invoke(f, new object[] { "mini" });
             typeof(MainForm).GetMethod("FillThirdList", Any)!.Invoke(f, null);
             typeof(MainForm).GetMethod("RefreshState", Any)!.Invoke(f, null);
             ((LogView)typeof(MainForm).GetField("_log", Any)!.GetValue(f)!).ClearLines();
@@ -109,11 +116,11 @@ namespace NbtCompanion.Shots
                 show.Invoke(f, new object[] { Pages[i] });
                 if (Pages[i] == "third")
                 {
-                    // first app chosen, so its details show as on the screen
+                    // CarPlay Advanced chosen, so its details (warnings of 1.3.3 included) show as on the screen
                     var list = (ListView)typeof(MainForm).GetField("_thirdList", Any)!.GetValue(f)!;
-                    if (list.Items.Count > 0)
+                    foreach (ListViewItem it in list.Items)
                     {
-                        list.Items[0].Selected = true;
+                        it.Selected = (string)it.Tag! == "cpadvanced";
                     }
                 }
                 Pump(1500);
@@ -127,7 +134,7 @@ namespace NbtCompanion.Shots
         private static void Snapshot(string data)
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("NBT-Companion-Shots/1.3.2");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("NBT-Companion-Shots/1.3.3");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             var repos = new List<(string file, string repo)> { ("aad", AadRepo) };
             repos.AddRange(ThirdParty.Catalogue.Select(a => (a.Id, a.Repo)));
