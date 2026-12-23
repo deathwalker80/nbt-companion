@@ -266,7 +266,7 @@ namespace NbtCompanion.UI
             AddNav(nav, "menu", "4", L.T("Posizione nel menu", "Menu position"));
             AddNav(nav, "tile", "5", L.T("Casella nella home", "Home screen tile"));
             AddNav(nav, "look", "6", L.T("Grafica ex CarLife", "Former CarLife look"));
-            AddNav(nav, "env", "7", "nbt-aad.env");
+            AddNav(nav, "env", "7", L.T("Impostazioni NBT-AAD", "NBT-AAD settings"));
             AddNav(nav, "diag", "8", L.T("Diagnostica", "Diagnostics"));
             AddNav(nav, "plus", "9", L.T("App NBT Plus", "NBT Plus apps"));
             AddNav(nav, "evo", "10", L.T("App NBT EVO", "NBT EVO apps"));

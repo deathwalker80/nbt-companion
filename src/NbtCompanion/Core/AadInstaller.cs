@@ -220,8 +220,8 @@ namespace NbtCompanion.Core
             }
             if (!s.PlayerPresent)
             {
-                return L.T("kombi-player MANCA (la release lo prevede: niente mappa su quadro e HUD)",
-                    "kombi-player MISSING (the release has it: no map in the cluster and HUD)");
+                return L.T("kombi-player MANCA: quadro e HUD possono non mostrare nulla. Reinstalla NBT-AAD da questa pagina",
+                    "kombi-player MISSING: cluster and HUD may show nothing. Reinstall NBT-AAD from this page");
             }
             if (releasePlayer.Sha256.Length == 0)
             {
@@ -701,7 +701,8 @@ namespace NbtCompanion.Core
             bool package = IsPackage(hu);
             string path = EnvPath(package);
             Log.Section("Scrittura di " + path);
-            byte[] data = new UTF8Encoding(false).GetBytes(text.Replace("\r\n", "\n"));
+            // no setting left: one blank line (NBT-AAD skips it), because an empty file cannot be sent
+            byte[] data = new UTF8Encoding(false).GetBytes(text.Length > 0 ? text.Replace("\r\n", "\n") : "\n");
             byte[]? before = hu.Download(path);
             if (before != null)
             {

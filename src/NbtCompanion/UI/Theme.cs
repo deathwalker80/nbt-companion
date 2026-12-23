@@ -333,7 +333,9 @@ namespace NbtCompanion.UI
             // a column dragged wider or narrower by hand keeps its width; the last one takes up the rest again
             lv.ColumnWidthChanged += (s, e) =>
             {
-                if (fitting || design == null || design.Length != lv.Columns.Count)
+                // only by hand (mouse button down): Windows also reports the widths set by Fit, late, and a column narrowed
+                // while the page was still small would stay narrow
+                if (fitting || design == null || design.Length != lv.Columns.Count || (Control.MouseButtons & MouseButtons.Left) == 0)
                 {
                     return;
                 }

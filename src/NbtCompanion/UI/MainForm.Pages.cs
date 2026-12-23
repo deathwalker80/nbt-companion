@@ -155,8 +155,9 @@ namespace NbtCompanion.UI
             List<System.Net.IPAddress> ll = DiagNet.LinkLocalAddresses();
             if (ll.Count == 0)
             {
-                throw new StepException(L.T("Nessuna scheda di rete con indirizzo 169.254.x.x: collega il cavo ENET e aspetta che Windows assegni l'indirizzo.",
-                    "No network adapter with a 169.254.x.x address: plug the ENET cable and wait for Windows to assign the address."));
+                string why = CarCheck.Of(CarCheck.ReadAdapters(), false, false).Text();
+                Ui(() => _connectInfo.Text = why);
+                throw new StepException(why.TrimEnd());
             }
             Log.Write("Schede 169.254: " + string.Join(", ", ll));
             _disc = DiagNet.Discover(3000);
@@ -168,7 +169,13 @@ namespace NbtCompanion.UI
             Log.Write(host != null ? "SSH (porta 22) aperto su " + host : "SSH (porta 22) chiuso su tutti gli indirizzi provati");
             string text = L.T("Telaio: ", "VIN: ") + (_disc?.Vin ?? "-") + "\r\n"
                 + L.T("Gateway HSFZ: ", "HSFZ gateway: ") + (_disc?.Gateway ?? "-") + "\r\n"
-                + "SSH: " + (host ?? L.T("chiuso (pagina 2 per aprirlo)", "closed (page 2 to open it)")) + "\r\n";
+                + "SSH: " + (host ?? (_disc != null ? L.T("chiuso", "closed") : L.T("nessuna risposta", "no answer"))) + "\r\n";
+            if (host == null)
+            {
+                string why = CarCheck.Of(CarCheck.ReadAdapters(), _disc != null, false).Text();
+                Log.Write(why.TrimEnd());
+                text += "\r\n" + why;
+            }
             Ui(() => _connectInfo.Text = text);
             RefreshState();
             return host;
@@ -196,7 +203,7 @@ namespace NbtCompanion.UI
                 string? host = FindUnit(configured);
                 if (host == null)
                 {
-                    throw new StepException(L.T("SSH chiuso: aprilo dalla pagina 2, poi ricollegati.", "SSH closed: open it from page 2, then connect again."));
+                    throw new StepException(CarCheck.Of(CarCheck.ReadAdapters(), _disc != null, false).Text().TrimEnd());
                 }
                 if (_hu != null)
                 {
@@ -216,6 +223,8 @@ namespace NbtCompanion.UI
                 }
                 _password = pw;
                 _unit = null;
+                // another connection may be another car: its settings have to be read before they are changed
+                _envRead = false;
                 _hu.TransferSelfTest();
                 List<string> brands = TileKits.DetectBrands(_hu);
                 _unit = UnitInfo.Read(_hu, brands);
@@ -671,11 +680,37 @@ namespace NbtCompanion.UI
                     "nbt-aad.env is not touched. Reboot by hand (power button 30 s)."),
                 content,
                 Act(L.T("Aggiorna elenco", "Refresh list"), () => RunTask(L.T("Controllo online di NBT-AAD", "Online check of NBT-AAD"), LoadReleases, false)),
-                Act(L.T("Leggi installata", "Read installed"), () => RunTask(L.T("Lettura di NBT-AAD installato", "Reading installed NBT-AAD"),
-                    () => _installed = AadInstaller.ReadInstalled(_hu!, _releases, ShaToRelease()))),
+                Act(L.T("Leggi installata", "Read installed"), () =>
+                {
+                    _afterTask = OfferPlayer;
+                    RunTask(L.T("Lettura di NBT-AAD installato", "Reading installed NBT-AAD"),
+                        () => _installed = AadInstaller.ReadInstalled(_hu!, _releases, ShaToRelease()));
+                    _afterTask = null;
+                }),
                 Act(L.T("Installa selezionata", "Install selected"), DoInstall, true),
                 Act(L.T("Ripristina precedente", "Restore previous"), DoRestorePrevious),
                 Act(L.T("Marca dell'auto", "Car manufacturer"), DoVehicle));
+        }
+
+        /// <summary>
+        /// nbt-aad without the kombi-player its release has: some installers copy nbt-aad only (reported for TurboCode, NBT-AAD
+        /// #527) and cluster and HUD stay empty. Says it and offers the same release again, which brings both files.
+        /// </summary>
+        private void OfferPlayer()
+        {
+            GhRelease? rel = _installed == null || !_installed.DaemonPresent || _installed.PlayerPresent
+                ? null : _releases.FirstOrDefault(r => r.Asset("nbt-aad")?.Sha256 == _installed.DaemonSha && r.Asset("kombi-player") != null);
+            if (rel == null || _busy)
+            {
+                return;
+            }
+            if (Confirm(L.T("Sulla testata c'e' " + rel.Name + " ma manca kombi-player, il file che dalla v1.9.131 serve per mostrare mappa e indicazioni su quadro e HUD.\n\n"
+                    + "Succede con gli installatori che copiano solo nbt-aad (segnalato per TurboCode, NBT-AAD #527).\n\nReinstallo " + rel.Name + " completa? Le impostazioni restano.",
+                "The head unit has " + rel.Name + " but kombi-player is missing, the file that from v1.9.131 on shows map and directions in cluster and HUD.\n\n"
+                    + "It happens with installers that copy nbt-aad only (reported for TurboCode, NBT-AAD #527).\n\nInstall the complete " + rel.Name + " again? Settings are kept.")))
+            {
+                InstallRelease(rel);
+            }
         }
 
         /// <summary>NBT-AAD's "Car manufacturer" (/var/opt/aa/vehicle) from the brand of the HMI, after reading it and asking.</summary>
@@ -1381,23 +1416,27 @@ namespace NbtCompanion.UI
 
         private Panel PageEnv()
         {
-            _envBox = Theme.TextBox(true, true);
-            return Page("nbt-aad.env",
-                L.T("Impostazioni di NBT-AAD (/opt/aa/nbt-aad.env, o nella cartella dati del pacchetto se NBT-AAD e' installato con NBTApps), una per riga, NOME=valore (es. NBT_BT_CONN, NBT_TOUCH_OX, NBT_LOG_FILE). " +
-                    "Prima di ogni scrittura la versione sulla testata viene salvata sul PC (cartella backup). Vale dal prossimo avvio di Android Auto.",
-                    "NBT-AAD settings (/opt/aa/nbt-aad.env, or in the package data folder when NBT-AAD is installed with NBTApps), one per line, NAME=value (e.g. NBT_BT_CONN, NBT_TOUCH_OX, NBT_LOG_FILE). " +
-                    "Before every write the head unit's version is saved on the PC (backup folder). Takes effect at the next Android Auto start."),
-                _envBox,
+            Control content = EnvContent();
+            return Page(L.T("Impostazioni di NBT-AAD", "NBT-AAD settings"),
+                L.T("Leggi dalla testata, scegli un'impostazione e il valore, premi \"Metti nel testo\", poi \"Salva sulla testata\". Sotto c'e' il file completo (nbt-aad.env), modificabile a mano. " +
+                    "Prima di ogni scrittura la versione sulla testata viene salvata sul PC. Vale dal prossimo avvio di Android Auto.",
+                    "Read from the head unit, choose a setting and its value, press \"Put in the text\", then \"Save to the head unit\". Below is the complete file (nbt-aad.env), editable by hand. " +
+                    "Before every write the head unit's version is saved on the PC. Takes effect at the next Android Auto start."),
+                content,
                 Act(L.T("Leggi dalla testata", "Read from the head unit"), () => RunTask(L.T("Lettura di nbt-aad.env", "Reading nbt-aad.env"), () =>
                 {
                     string? env = AadInstaller.ReadEnv(_hu!);
                     Log.Write(env == null ? "nbt-aad.env non presente" : "nbt-aad.env letto (" + env.Length + " caratteri)");
-                    Ui(() => _envBox.Text = (env ?? "").Replace("\n", "\r\n"));
+                    Ui(() =>
+                    {
+                        _envRead = true;
+                        return _envBox.Text = (env ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n");
+                    });
                 })),
                 Act(L.T("Salva sulla testata", "Save to the head unit"), () =>
                 {
                     string text = _envBox.Text;
-                    if (Confirm(L.T("Scrivo questo testo in /opt/aa/nbt-aad.env?", "Write this text to /opt/aa/nbt-aad.env?")))
+                    if (ConfirmEnv(text))
                     {
                         RunTask(L.T("Scrittura di nbt-aad.env", "Writing nbt-aad.env"), () => AadInstaller.WriteEnv(_hu!, text));
                     }
