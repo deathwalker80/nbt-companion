@@ -1449,6 +1449,7 @@ namespace NbtCompanion.UI
         private Panel PageDiag()
         {
             _lDiag = Theme.Label("", Theme.Body, Theme.Dim);
+            _lDiag.MaximumSize = Theme.S(880, 0);
             var notes = Theme.Label(L.T(
                 "Solo lettura. Comandi: uname, ifconfig, pidin, sloginfo, df, pfctl -s rules, elenchi di /opt/aa, plugin, /mnt. " +
                 "File: nbt-aad.log, nbt-aad-app.log, stato di nbt-aad, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, stato della casella, pf.conf, " +
@@ -1463,8 +1464,11 @@ namespace NbtCompanion.UI
                 content,
                 Act(L.T("Crea ZIP diagnostica", "Create diagnostics ZIP"), () => RunTask(L.T("Diagnostica", "Diagnostics"), () =>
                 {
-                    string path = Diagnostics.Collect(_hu!, _disc?.Vin ?? "");
-                    Ui(() => _lDiag.Text = path);
+                    string path = Diagnostics.Collect(_hu!, _disc?.Vin ?? "", out List<string> hints);
+                    string text = path + "\n\n" + (hints.Count > 0
+                        ? L.T("Nel log di NBT-AAD:", "In NBT-AAD's log:") + "\n" + string.Join("\n", hints.Select(h => "- " + h))
+                        : L.T("Nel log di NBT-AAD non c'e' nessuna delle cause che l'app riconosce.", "NBT-AAD's log holds none of the causes the app knows."));
+                    Ui(() => _lDiag.Text = text);
                 }), true),
                 Act(L.T("Apri cartella", "Open folder"), () => OpenFolder(AppPaths.Diagnostics)));
         }

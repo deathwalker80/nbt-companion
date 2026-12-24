@@ -59,8 +59,10 @@ namespace NbtCompanion.Core
             "/etc/pf.conf",
         };
 
-        public static string Collect(HeadUnit hu, string vin)
+        /// <param name="hints">Known causes read in NBT-AAD's log (LogHints).</param>
+        public static string Collect(HeadUnit hu, string vin, out List<string> hints)
         {
+            hints = new List<string>();
             Log.Section("Diagnostica (sola lettura)");
             string name = "diagnostica-" + (vin.Length > 0 ? vin : "testata") + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip";
             string path = Path.Combine(AppPaths.Diagnostics, name);
@@ -94,12 +96,21 @@ namespace NbtCompanion.Core
                             continue;
                         }
                         Add(zip, entry, b);
+                        if (f == "/dev/shmem/nbt-aad.log")
+                        {
+                            hints = LogHints.Read(Encoding.UTF8.GetString(b));
+                        }
                         index.AppendLine(entry + "  (" + b.Length + " byte, sha256 " + Hash.Sha256(b) + ")");
                     }
                     catch (StepException ex)
                     {
                         index.AppendLine("files" + f + "  (lettura non riuscita: " + ex.Message + ")");
                     }
+                }
+                foreach (string h in hints)
+                {
+                    index.AppendLine("* " + h);
+                    Log.Write(h);
                 }
                 Add(zip, "nbt-companion.log", File.ReadAllBytes(Log.FilePath));
                 Add(zip, "INDEX.txt", Encoding.UTF8.GetBytes(index.ToString()));

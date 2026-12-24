@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace NbtCompanion.Core
@@ -214,6 +215,99 @@ namespace NbtCompanion.Core
             Directory.CreateDirectory(dir);
             File.WriteAllBytes(Path.Combine(dir, asset.Name), data);
             return data;
+        }
+
+        /// <summary>
+        /// As DownloadAsset, straight to a file on this PC, for files of hundreds of MB: not held in memory, no limit on the
+        /// total time (only 60 s without a single byte), progress in the log. A copy already here with GitHub's SHA-256 is used.
+        /// </summary>
+        public static string DownloadAssetToFile(GhRelease rel, GhAsset asset)
+        {
+            if (asset.Sha256.Length == 0)
+            {
+                throw new StepException(asset.Name + L.T(": GitHub non pubblica lo SHA-256 di questo file.", ": GitHub publishes no SHA-256 for this file."));
+            }
+            string dir = Path.Combine(AppPaths.Downloads, Safe(rel.Tag));
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, asset.Name);
+            if (File.Exists(file) && Hash.Sha256File(file) == asset.Sha256)
+            {
+                Log.Write(asset.Name + L.T(": gia' su questo PC, SHA-256 verificato con GitHub", ": already on this PC, SHA-256 checked with GitHub"));
+                return file;
+            }
+            string part = file + ".part";
+            try
+            {
+                (long size, string sha) = Stream(asset.Url, part, asset.Size);
+                if (asset.Size > 0 && size != asset.Size)
+                {
+                    throw new StepException(asset.Name + ": " + size + L.T(" byte scaricati, GitHub ne dichiara ", " bytes downloaded, GitHub declares ") + asset.Size);
+                }
+                if (sha != asset.Sha256)
+                {
+                    throw new StepException(asset.Name + ": SHA-256 " + sha + L.T(" diverso da quello pubblicato da GitHub ", " differs from the one published by GitHub ") + asset.Sha256);
+                }
+                File.Move(part, file, true);
+            }
+            catch (IOException ex)
+            {
+                throw new StepException(asset.Name + L.T(": download interrotto: ", ": download interrupted: ") + ex.Message);
+            }
+            finally
+            {
+                if (File.Exists(part))
+                {
+                    File.Delete(part);
+                }
+            }
+            Log.Write(asset.Name + ": SHA-256 verificato con GitHub (" + asset.Sha256 + ")");
+            return file;
+        }
+
+        private static (long Size, string Sha) Stream(string url, string target, long expected)
+        {
+            Log.Write("download " + url);
+            using var stall = new CancellationTokenSource();
+            try
+            {
+                using HttpResponseMessage resp = Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                if (!resp.IsSuccessStatusCode)
+                {
+                    throw new StepException(L.T("Download non riuscito (", "Download failed (") + (int)resp.StatusCode + "): " + url);
+                }
+                using System.IO.Stream from = resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
+                using FileStream to = File.Create(target);
+                using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                var buf = new byte[1 << 17];
+                long done = 0;
+                long shown = 0;
+                while (true)
+                {
+                    stall.CancelAfter(TimeSpan.FromSeconds(60));
+                    int n = from.ReadAsync(buf, 0, buf.Length, stall.Token).GetAwaiter().GetResult();
+                    if (n == 0)
+                    {
+                        break;
+                    }
+                    to.Write(buf, 0, n);
+                    sha.AppendData(buf, 0, n);
+                    done += n;
+                    if (expected > 50L << 20 && done * 10 / expected > shown)
+                    {
+                        shown = done * 10 / expected;
+                        Log.Write("  " + (shown * 10) + "%  (" + (done >> 20) + L.T(" di ", " of ") + (expected >> 20) + " MB)");
+                    }
+                }
+                return (done, Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant());
+            }
+            catch (OperationCanceledException)
+            {
+                throw new StepException(L.T("Download fermo da 60 secondi: controlla la connessione e riprova. ", "Download stalled for 60 seconds: check the connection and try again. ") + url);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new StepException(L.T("GitHub non raggiungibile (", "GitHub not reachable (") + ex.Message + "): " + url);
+            }
         }
 
         private static string Safe(string s)

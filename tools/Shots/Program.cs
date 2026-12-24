@@ -95,7 +95,7 @@ namespace NbtCompanion.Shots
                 }
             }
             // page 13 with a head unit as the preview needs it (simulated, nothing is read): MINI, CarPlay Advanced installed
-            // without the author's install record and NBT-AAD present, so the warnings of 1.3.4 show
+            // without the author's install record and NBT-AAD present, so the warnings of 1.3.5 show
             var sim = new ThirdState { Car = "mini", Read = true, NbtAad = true };
             sim.Present.Add("cpadvanced");
             typeof(MainForm).GetField("_thirdState", Any)!.SetValue(f, sim);
@@ -116,7 +116,7 @@ namespace NbtCompanion.Shots
                 show.Invoke(f, new object[] { Pages[i] });
                 if (Pages[i] == "third")
                 {
-                    // CarPlay Advanced chosen, so its details (warnings of 1.3.4 included) show as on the screen
+                    // CarPlay Advanced chosen, so its details (warnings of 1.3.5 included) show as on the screen
                     var list = (ListView)typeof(MainForm).GetField("_thirdList", Any)!.GetValue(f)!;
                     foreach (ListViewItem it in list.Items)
                     {
@@ -134,7 +134,7 @@ namespace NbtCompanion.Shots
         private static void Snapshot(string data)
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("NBT-Companion-Shots/1.3.4");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("NBT-Companion-Shots/1.3.5");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             var repos = new List<(string file, string repo)> { ("aad", AadRepo) };
             repos.AddRange(ThirdParty.Catalogue.Select(a => (a.Id, a.Repo)));

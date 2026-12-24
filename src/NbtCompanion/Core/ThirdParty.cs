@@ -169,15 +169,15 @@ namespace NbtCompanion.Core
             {
                 Id = "customid6", Name = "Custom ID6 Apps", Author = "CalgonDD", Repo = "CalgonDD/Custom-ID6-Apps", License = "MIT",
                 Brands = new[] { "bmw" }, Generations = "ID6",
-                WhatIt = "14 app sotto La mia vettura: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools e altre.",
-                WhatEn = "14 apps under My Vehicle: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools and more.",
+                WhatIt = "18 app sotto La mia vettura: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools, MDrive e altre. MxDrive e MDPF sono versioni di prova dell'autore e modificano l'auto.",
+                WhatEn = "18 apps under My Vehicle: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools, MDrive and more. MxDrive and MDPF are the author's test versions and change things on the car.",
                 NeedsIt = "BMW con NBT EVO ID6 di una versione software dell'elenco dell'autore; SSH aperto.",
                 NeedsEn = "BMW with NBT EVO ID6 on a software version of the author's list; SSH open.",
-                TestedIt = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092L", TestedEn = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092L",
+                TestedIt = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092I", TestedEn = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092I",
                 HowIt = "Installatore Windows dell'autore (ID6 App Installer): controllo della versione software, copia di riserva, disinstallazione.",
                 HowEn = "The author's Windows installer (ID6 App Installer): software version check, backup, uninstall.",
                 Kind = ThirdKind.WindowsZip, Asset = @"^ID6-App-Installer-Windows-x64\.zip$", Launch = "ID6 App Installer.exe",
-                Markers = InPlugins("MTools", "MBoost", "MShift", "MCodes", "MHDLive", "MTemps", "MLaunch", "MService", "MStrobe", "MHybrid", "MApps"),
+                Markers = InPlugins("MTools", "MBoost", "MShift", "MCodes", "MHDLive", "MTemps", "MLaunch", "MService", "MStrobe", "MHybrid", "MApps", "MDrive", "MxDrive", "MDPF", "MGFlasher", "BM3", "SaveDiag"),
             },
             new ThirdApp
             {
@@ -561,30 +561,30 @@ namespace NbtCompanion.Core
         public static string Prepare(ThirdApp app, GhRelease r)
         {
             GhAsset asset = AssetOf(app, r) ?? throw new StepException(app.Name + " " + r.Tag + L.T(": la release non ha il file da scaricare.", ": the release has no file to download."));
-            byte[] data = GitHub.DownloadAsset(r, asset, false);
-            CheckSignatureFile(app, r, asset, data);
+            string got = GitHub.DownloadAssetToFile(r, asset);
+            CheckSignatureFile(app, r, asset, new FileInfo(got).Length, asset.Sha256);
             string dir = Folder(app, r);
             if (Directory.Exists(dir))
             {
                 Directory.Delete(dir, true);
             }
             Directory.CreateDirectory(dir);
-            string file = Path.Combine(dir, asset.Name);
-            File.WriteAllBytes(file, data);
-            if (Hash.Sha256File(file) != Hash.Sha256(data))
-            {
-                throw new StepException(file + L.T(": la copia sul PC non corrisponde al file scaricato.", ": the copy on the PC differs from the downloaded file."));
-            }
             if (asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 string unpacked = Path.Combine(dir, Path.GetFileNameWithoutExtension(asset.Name));
-                Unzip(data, unpacked);
+                Unzip(got, unpacked);
                 Log.Write(app.Name + ": " + asset.Name + " estratto in " + unpacked);
                 if (app.Kind == ThirdKind.WindowsZip)
                 {
                     return FindLaunch(app, unpacked);
                 }
                 return unpacked;
+            }
+            string file = Path.Combine(dir, asset.Name);
+            File.Copy(got, file, true);
+            if (Hash.Sha256File(file) != asset.Sha256)
+            {
+                throw new StepException(file + L.T(": la copia sul PC non corrisponde al file scaricato.", ": the copy on the PC differs from the downloaded file."));
             }
             return app.Kind == ThirdKind.WindowsExe ? file : dir;
         }
@@ -594,7 +594,7 @@ namespace NbtCompanion.Core
         /// must be the downloaded file's. The signature itself is not checked here (the author's public key is not in NBT
         /// Companion); the author's installer and GitHub's SHA-256 stay the checks.
         /// </summary>
-        public static void CheckSignatureFile(ThirdApp app, GhRelease r, GhAsset asset, byte[] data)
+        public static void CheckSignatureFile(ThirdApp app, GhRelease r, GhAsset asset, long length, string sha256)
         {
             if (app.SigSuffix.Length == 0)
             {
@@ -607,10 +607,10 @@ namespace NbtCompanion.Core
                 return;
             }
             byte[] raw = GitHub.DownloadAsset(r, sig, false);
-            CheckSignatureText(app, r, asset, data, Encoding.UTF8.GetString(raw));
+            CheckSignatureText(app, r, asset, length, sha256, Encoding.UTF8.GetString(raw));
         }
 
-        public static void CheckSignatureText(ThirdApp app, GhRelease r, GhAsset asset, byte[] data, string json)
+        public static void CheckSignatureText(ThirdApp app, GhRelease r, GhAsset asset, long length, string sha256, string json)
         {
             string bad = "";
             try
@@ -625,11 +625,11 @@ namespace NbtCompanion.Core
                 {
                     bad = L.T("nomina il file ", "names the file ") + file;
                 }
-                else if (size != data.Length)
+                else if (size != length)
                 {
-                    bad = L.T("dichiara ", "declares ") + size + L.T(" byte, scaricati ", " bytes, downloaded ") + data.Length;
+                    bad = L.T("dichiara ", "declares ") + size + L.T(" byte, scaricati ", " bytes, downloaded ") + length;
                 }
-                else if (sha != Hash.Sha256(data))
+                else if (sha != sha256)
                 {
                     bad = L.T("SHA-256 diverso: ", "different SHA-256: ") + sha;
                 }
@@ -649,11 +649,11 @@ namespace NbtCompanion.Core
             Log.Write(app.Name + " " + r.Tag + ": " + asset.Name + app.SigSuffix + " dell'autore: nome, dimensione e SHA-256 uguali al file scaricato");
         }
 
-        private static void Unzip(byte[] data, string target)
+        private static void Unzip(string zipFile, string target)
         {
             Directory.CreateDirectory(target);
             string root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
-            using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+            using var zip = ZipFile.OpenRead(zipFile);
             foreach (ZipArchiveEntry e in zip.Entries)
             {
                 string dest = Path.GetFullPath(Path.Combine(target, e.FullName));

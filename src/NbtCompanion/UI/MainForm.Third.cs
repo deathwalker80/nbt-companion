@@ -224,7 +224,7 @@ namespace NbtCompanion.UI
                 sb.AppendLine(L.T("Release: ", "Release: ") + r.Name + " (" + r.Tag + (r.Prerelease ? ", pre-release" : "") + ", " + r.Published.ToString("yyyy-MM-dd") + ")");
                 if (f != null)
                 {
-                    sb.AppendLine(L.T("File: ", "File: ") + f.Name + " (" + (f.Size / 1024) + " KB), SHA-256 "
+                    sb.AppendLine(L.T("File: ", "File: ") + f.Name + " (" + FileSize(f.Size) + "), SHA-256 "
                         + (f.Sha256.Length > 0 ? f.Sha256 : L.T("non pubblicato da GitHub: non si scarica", "not published by GitHub: not downloaded")));
                 }
             }
@@ -247,6 +247,11 @@ namespace NbtCompanion.UI
             _thirdOut.Text = sb.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n");
         }
 
+        private static string FileSize(long bytes)
+        {
+            return bytes >= 10L << 20 ? (bytes >> 20) + " MB" : (bytes / 1024) + " KB";
+        }
+
         private void DoThirdOpen()
         {
             ThirdApp? a = SelectedThird();
@@ -265,6 +270,11 @@ namespace NbtCompanion.UI
                 ? L.T("scarico ", "I download ") + a.Name + " " + r.Tag + L.T(" e apro la cartella: l'installazione si fa a mano come dice l'autore (", " and open the folder: it is installed by hand as the author says (") + a.How + ")"
                 : L.T("scarico ", "I download ") + a.Name + " " + r.Tag + L.T(" e apro l'installatore di ", " and open the installer of ") + a.Author;
             string notes = string.Concat(ThirdParty.Notes(a, _thirdState).Select(n => L.T("Attenzione: ", "Warning: ") + n + ".\n\n"));
+            GhAsset? pack = ThirdParty.AssetOf(a, r);
+            if (pack != null && pack.Size > 100L << 20)
+            {
+                what += L.T(". Sono ", ". That is ") + FileSize(pack.Size) + L.T(" (l'avanzamento e' nel log)", " (progress in the log)");
+            }
             if (!Confirm(what + ".\n\n" + notes + L.T(
                 "Da quel momento lavora il programma dell'autore: NBT Companion non scrive nulla sulla testata. L'installatore chiede la password SSH (quella di pagina 1). Procedo?",
                 "From then on the author's program works: NBT Companion writes nothing to the head unit. The installer asks for the SSH password (the one on page 1). Go ahead?")))
