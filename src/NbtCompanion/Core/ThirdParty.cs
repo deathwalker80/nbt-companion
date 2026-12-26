@@ -169,15 +169,15 @@ namespace NbtCompanion.Core
             {
                 Id = "customid6", Name = "Custom ID6 Apps", Author = "CalgonDD", Repo = "CalgonDD/Custom-ID6-Apps", License = "MIT",
                 Brands = new[] { "bmw" }, Generations = "ID6",
-                WhatIt = "18 app sotto La mia vettura: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools, MDrive e altre. MxDrive e MDPF sono versioni di prova dell'autore e modificano l'auto.",
-                WhatEn = "18 apps under My Vehicle: MBoost, MShift, MHDLive, MCodes, MTemps, MLaunch, MService, MTools, MDrive and more. MxDrive and MDPF are the author's test versions and change things on the car.",
+                WhatIt = "19 app sotto La mia vettura: Boost, Shift, MHDLive, Codes, Temps, Launch, Service, Tools, Drive, Airplay e altre, in 29 lingue. xDrive, DPF e Tyres sono versioni di prova dell'autore; xDrive e DPF modificano l'auto.",
+                WhatEn = "19 apps under My Vehicle: Boost, Shift, MHDLive, Codes, Temps, Launch, Service, Tools, Drive, Airplay and more, in 29 languages. xDrive, DPF and Tyres are the author's test versions; xDrive and DPF change things on the car.",
                 NeedsIt = "BMW con NBT EVO ID6 di una versione software dell'elenco dell'autore; SSH aperto.",
                 NeedsEn = "BMW with NBT EVO ID6 on a software version of the author's list; SSH open.",
                 TestedIt = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092I", TestedEn = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092I",
                 HowIt = "Installatore Windows dell'autore (ID6 App Installer): controllo della versione software, copia di riserva, disinstallazione.",
                 HowEn = "The author's Windows installer (ID6 App Installer): software version check, backup, uninstall.",
                 Kind = ThirdKind.WindowsZip, Asset = @"^ID6-App-Installer-Windows-x64\.zip$", Launch = "ID6 App Installer.exe",
-                Markers = InPlugins("MTools", "MBoost", "MShift", "MCodes", "MHDLive", "MTemps", "MLaunch", "MService", "MStrobe", "MHybrid", "MApps", "MDrive", "MxDrive", "MDPF", "MGFlasher", "BM3", "SaveDiag"),
+                Markers = InPlugins("MTools", "MBoost", "MShift", "MCodes", "MHDLive", "MTemps", "MLaunch", "MService", "MStrobe", "MHybrid", "MApps", "MDrive", "MxDrive", "MDPF", "MTyres", "Airplay", "MGFlasher", "BM3", "SaveDiag"),
             },
             new ThirdApp
             {
