@@ -89,6 +89,20 @@ namespace NbtCompanion.Core
         /// <summary>The author's install record on hu-omap (key=value lines), read with the markers; empty = none.</summary>
         public string RecordPath { get; set; } = "";
 
+        /// <summary>Something the author asks everybody to know before using the app (Italian, English); empty = nothing.</summary>
+        public string CautionIt { get; set; } = "";
+        public string CautionEn { get; set; } = "";
+
+        /// <summary>For an NBT EVO that still has iDrive 4, and only for that one.</summary>
+        public bool ForId4 { get; set; }
+
+        /// <summary>
+        /// Release offered while pre-releases are not asked for, when the author publishes builds not tried in a car as plain
+        /// releases: the newest one reported as tried in a car. Empty = the newest release.
+        /// </summary>
+        public string CarTag { get; set; } = "";
+
+        public string Caution => L.T(CautionIt, CautionEn);
         public string UntestedWithNbtAad => L.T(UntestedWithNbtAadIt, UntestedWithNbtAadEn);
         public string MinWhy => L.T(MinWhyIt, MinWhyEn);
         public string What => L.T(WhatIt, WhatEn);
@@ -118,6 +132,9 @@ namespace NbtCompanion.Core
     {
         public HashSet<string> Present { get; } = new HashSet<string>(StringComparer.Ordinal);
         public bool NbtAad { get; set; }
+
+        /// <summary>The head unit still has iDrive 4 (HeadUnit.IsId4).</summary>
+        public bool Id4 { get; set; }
 
         /// <summary>Install records read (app id, key -> value); an app present without its record has no entry.</summary>
         public Dictionary<string, Dictionary<string, string>> Records { get; } = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -169,29 +186,33 @@ namespace NbtCompanion.Core
             {
                 Id = "customid6", Name = "Custom ID6 Apps", Author = "CalgonDD", Repo = "CalgonDD/Custom-ID6-Apps", License = "MIT",
                 Brands = new[] { "bmw" }, Generations = "ID6",
-                WhatIt = "19 app sotto La mia vettura: Boost, Shift, MHDLive, Codes, Temps, Launch, Service, Tools, Drive, Airplay e altre, in 29 lingue. xDrive, DPF e Tyres sono versioni di prova dell'autore; xDrive e DPF modificano l'auto.",
-                WhatEn = "19 apps under My Vehicle: Boost, Shift, MHDLive, Codes, Temps, Launch, Service, Tools, Drive, Airplay and more, in 29 languages. xDrive, DPF and Tyres are the author's test versions; xDrive and DPF change things on the car.",
+                WhatIt = "19 app sotto La mia vettura: Boost, Shift, MHDLive, Codes, Temps, Launch, Service, Tools, Drive, Airplay e altre, in 29 lingue. xDrive, DPF e Tyres sono versioni di prova dell'autore; xDrive e DPF modificano l'auto. "
+                    + "Dalla 2.2.0 anche cinque temi per tutto iDrive, in prova: solo su 13 versioni software elencate dall'autore, non sulla L17252I, non con il tema M di BMW ne' senza disco fisso.",
+                WhatEn = "19 apps under My Vehicle: Boost, Shift, MHDLive, Codes, Temps, Launch, Service, Tools, Drive, Airplay and more, in 29 languages. xDrive, DPF and Tyres are the author's test versions; xDrive and DPF change things on the car. "
+                    + "Since 2.2.0 also five themes for the whole iDrive, in test: only on 13 software versions the author lists, not on L17252I, not with BMW's own M theme and not without a hard disk.",
                 NeedsIt = "BMW con NBT EVO ID6 di una versione software dell'elenco dell'autore; SSH aperto.",
                 NeedsEn = "BMW with NBT EVO ID6 on a software version of the author's list; SSH open.",
                 TestedIt = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092I", TestedEn = "F22 M240i NBTevo_V20153I, F22 M235i NBTevo_N18092I",
                 HowIt = "Installatore Windows dell'autore (ID6 App Installer): controllo della versione software, copia di riserva, disinstallazione.",
                 HowEn = "The author's Windows installer (ID6 App Installer): software version check, backup, uninstall.",
                 Kind = ThirdKind.WindowsZip, Asset = @"^ID6-App-Installer-Windows-x64\.zip$", Launch = "ID6 App Installer.exe",
+                CautionIt = "l'autore chiede di disinstallare queste app PRIMA di un flash o una mappa con MHD, BM3 o MGFlasher: potrebbero interromperlo",
+                CautionEn = "the author asks to uninstall these apps BEFORE any flash or tune with MHD, BM3 or MGFlasher: they may interrupt it",
                 Markers = InPlugins("MTools", "MBoost", "MShift", "MCodes", "MHDLive", "MTemps", "MLaunch", "MService", "MStrobe", "MHybrid", "MApps", "MDrive", "MxDrive", "MDPF", "MTyres", "Airplay", "MGFlasher", "BM3", "SaveDiag"),
             },
             new ThirdApp
             {
                 Id = "owldrive", Name = "OwlDrive", Author = "mygse (DDS Performance)", Repo = "mygse/dds-owldrive-mg1", License = "MIT",
                 Brands = new[] { "bmw" }, Generations = "ID6",
-                WhatIt = "App di diagnosi e dati di guida per le auto con centralina motore Bosch MG1 (Health, Engine, Tuning, Track, Sport Owl).",
-                WhatEn = "Diagnostic and driving-data apps for cars with the Bosch MG1 engine unit (Health, Engine, Tuning, Track, Sport Owl).",
+                WhatIt = "App di diagnosi e dati di guida per le auto con centralina motore Bosch MG1 (Health, Tuning, Track, Sport, xDrive, Launch, Exhaust Owl e Dyno Owl, che registra una tirata e mostra coppia e potenza).",
+                WhatEn = "Diagnostic and driving-data apps for cars with the Bosch MG1 engine unit (Health, Tuning, Track, Sport, xDrive, Launch, Exhaust Owl and Dyno Owl, which records a pull and shows torque and power).",
                 NeedsIt = "BMW con NBT EVO ID6 e centralina motore Bosch MG1; SSH aperto.",
                 NeedsEn = "BMW with NBT EVO ID6 and a Bosch MG1 engine unit; SSH open.",
                 TestedIt = "vedi l'elenco auto del progetto", TestedEn = "see the project's car list",
                 HowIt = "Installatore Windows dell'autore (OwlDriveInstaller): controlla l'auto e non cambia nulla prima della conferma.",
                 HowEn = "The author's Windows installer (OwlDriveInstaller): checks the car and changes nothing before you confirm.",
                 Kind = ThirdKind.WindowsZip, Asset = @"^OwlDriveInstaller-windows\.zip$", Launch = "OwlDriveInstaller.exe",
-                Markers = InPlugins("HealthOwl", "HealthOwlFS", "EngineOwlFS", "TuningOwl", "TuningOwlFS", "TrackOwl", "TrackOwlFS", "SportOwl", "SportOwlFS", "LaunchOwl", "XDriveOwl", "XDriveOwlFS"),
+                Markers = InPlugins("HealthOwl", "HealthOwlFS", "EngineOwlFS", "DynoOwlFS", "ExhaustOwl", "TuningOwl", "TuningOwlFS", "TrackOwl", "TrackOwlFS", "SportOwl", "SportOwlFS", "LaunchOwl", "XDriveOwl", "XDriveOwlFS"),
             },
             new ThirdApp
             {
@@ -199,8 +220,8 @@ namespace NbtCompanion.Core
                 Brands = new[] { "bmw" }, Generations = "ID6",
                 WhatIt = "Giochi sullo schermo della testata con un controller Xbox via cavo: Freedoom, Tyrian, Quake, NES, Game Boy, PlayStation, PSP.",
                 WhatEn = "Games on the head-unit screen with a wired Xbox controller: Freedoom, Tyrian, Quake, NES, Game Boy, PlayStation, PSP.",
-                NeedsIt = "BMW con NBT EVO ID6; controller Xbox via cavo; SSH aperto. Solo pre-release (beta).",
-                NeedsEn = "BMW with NBT EVO ID6; wired Xbox controller; SSH open. Pre-releases only (beta).",
+                NeedsIt = "BMW con NBT EVO ID6; controller Xbox via cavo; SSH aperto.",
+                NeedsEn = "BMW with NBT EVO ID6; wired Xbox controller; SSH open.",
                 TestedIt = "una sola auto (NBTevo_V20153I)", TestedEn = "one car only (NBTevo_V20153I)",
                 HowIt = "Installatore Windows dell'autore: copia di riserva di cio' che sostituisce, controllo di ogni file.",
                 HowEn = "The author's Windows installer: backup of what it replaces, every file checked.",
@@ -213,13 +234,13 @@ namespace NbtCompanion.Core
                 Brands = new[] { "bmw" }, Generations = "ID6",
                 WhatIt = "Stili Rev band e Minimal per l'HUD di fabbrica: giri, marcia, modalita' di guida, indicatore di cambiata.",
                 WhatEn = "Rev band and Minimal styles for the factory HUD: revs, gear, drive mode, shift indicator.",
-                NeedsIt = "BMW con NBT EVO ID6 e HUD di fabbrica; client OpenSSH di Windows; SSH aperto.",
-                NeedsEn = "BMW with NBT EVO ID6 and a factory HUD; Windows OpenSSH client; SSH open.",
-                TestedIt = "elenco auto del progetto (profili F30 e F15)", TestedEn = "the project's car list (F30 and F15 profiles)",
+                NeedsIt = "BMW con NBT EVO ID6 e HUD di fabbrica; client OpenSSH di Windows; SSH aperto. Su una G30 (quadro 6WB) scegli a mano il profilo G30, con indirizzo 169.254.199.119.",
+                NeedsEn = "BMW with NBT EVO ID6 and a factory HUD; Windows OpenSSH client; SSH open. On a G30 (6WB cluster) choose the G30 profile by hand, address 169.254.199.119.",
+                TestedIt = "elenco auto del progetto (profili F15, F30 e G30)", TestedEn = "the project's car list (F15, F30 and G30 profiles)",
                 HowIt = "Install-HudPlus.cmd dell'autore: installa, aggiorna (tiene la versione precedente), disinstalla.",
                 HowEn = "The author's Install-HudPlus.cmd: install, update (keeps the previous version), uninstall.",
                 Kind = ThirdKind.WindowsZip, Asset = @"^HUD-Plus-v[\d.]+-Windows\.zip$", Launch = "Install-HudPlus.cmd",
-                Markers = InPlugins("HUDPlus"),
+                Markers = InPlugins("HUDPlus", "HUDPlusG30"),
             },
             new ThirdApp
             {
@@ -296,6 +317,21 @@ namespace NbtCompanion.Core
                 HowEn = "No Windows installer: .7z archive with install.sh and uninstall.sh to run on the head unit.",
                 Kind = ThirdKind.Manual, Asset = @"\.7z$",
                 Markers = new[] { "/opt/hmi/ID5/data/ro/Plugins/GaugeApp" },
+            },
+            new ThirdApp
+            {
+                Id = "nbtevoid4", Name = "NBT Evo ID4", Author = "Kordoff (Cars Done)", Repo = "cars-done/NBT-EVO-ID4-AACP", License = "PolyForm Noncommercial / GPL-3.0",
+                Brands = new[] { "bmw", "mini" }, Generations = "ID4", ForId4 = true,
+                WhatIt = "Android Auto e CarPlay, senza fili o via cavo, sulle NBT EVO che hanno ancora iDrive 4 (dove NBT-AAD non funziona).",
+                WhatEn = "Android Auto and CarPlay, wireless or by cable, on NBT EVO units that still have iDrive 4 (where NBT-AAD does not work).",
+                NeedsIt = "BMW o MINI con NBT EVO e iDrive 4 (software NBTevo_D... o NBTevo_E...); SSH gia' aperto: ne' il progetto ne' la pagina 2 lo aprono su iDrive 4.",
+                NeedsEn = "BMW or MINI with NBT EVO and iDrive 4 (NBTevo_D... or NBTevo_E... software); SSH already open: neither the project nor page 2 opens it on iDrive 4.",
+                TestedIt = "NBTevo_D15252I, E15351B, E15413A, E16202A, E16382A, E17235A (elenco dell'installatore 1.7.2)", TestedEn = "NBTevo_D15252I, E15351B, E15413A, E16202A, E16382A, E17235A (list in the 1.7.2 installer)",
+                HowIt = "Installatore Windows dell'autore: controlla che la testata abbia iDrive 4, rilegge ogni file copiato, disinstalla. Aggiunge due cartelle e non cambia i file di BMW.",
+                HowEn = "The author's Windows installer: checks that the unit has iDrive 4, reads back every copied file, uninstalls. It adds two folders and changes no BMW file.",
+                Kind = ThirdKind.WindowsExe, Asset = @"^NBT-Evo-ID4-Installer-.*\.exe$",
+                CarTag = "v1.7.2-beta",
+                Markers = new[] { HeadUnit.Id4Data + "/Plugins/NbtAad4", HeadUnit.Id4Data + "/Plugins/NbtCarPlay4" },
             },
         };
 
@@ -384,6 +420,13 @@ namespace NbtCompanion.Core
             return r.Assets.FirstOrDefault(a => rx.IsMatch(a.Name));
         }
 
+        /// <summary>Release offered for the app: its CarTag while pre-releases are not asked for, otherwise as Latest below.</summary>
+        public static GhRelease? Latest(ThirdApp app, List<GhRelease> releases, bool pre)
+        {
+            GhRelease? car = pre || app.CarTag.Length == 0 ? null : releases.FirstOrDefault(r => r.Tag == app.CarTag);
+            return car ?? Latest(releases, pre);
+        }
+
         /// <summary>Newest release; a newer pre-release only when asked or when there is no release at all.</summary>
         public static GhRelease? Latest(List<GhRelease> releases, bool pre)
         {
@@ -398,7 +441,7 @@ namespace NbtCompanion.Core
         /// <summary>One read-only shell line on hu-omap: which markers exist, NBT-AAD included.</summary>
         public static ThirdState ReadState(HeadUnit hu, IEnumerable<string> brands)
         {
-            var st = new ThirdState { Car = EvoApps.CarFromBrands(brands) };
+            var st = new ThirdState { Car = EvoApps.CarFromBrands(brands), Id4 = hu.IsId4 };
             var paths = Catalogue.SelectMany(a => a.Markers).Concat(NbtAadMarkers).Distinct().ToList();
             var sb = new StringBuilder();
             foreach (string p in paths)
@@ -458,7 +501,7 @@ namespace NbtCompanion.Core
                 Log.Write(Find(kv.Key)!.Name + ": registro d'installazione dell'autore: " + string.Join(", ", kv.Value.Select(x => x.Key + "=" + x.Value)));
             }
             Log.Write("App di altri autori sulla testata: " + (st.Present.Count > 0 ? string.Join(", ", st.Present) : "nessuna riconosciuta")
-                + "; NBT-AAD " + (st.NbtAad ? "presente" : "assente") + "; auto " + (st.Car.Length > 0 ? st.Car : "non riconosciuta")
+                + "; NBT-AAD " + (st.NbtAad ? "presente" : "assente") + "; auto " + (st.Car.Length > 0 ? st.Car : "non riconosciuta") + (st.Id4 ? "; iDrive 4" : "")
                 + " (percorsi trovati: " + (found.Count > 0 ? string.Join(" ", found) : "nessuno") + ")");
             return st;
         }
@@ -479,6 +522,16 @@ namespace NbtCompanion.Core
             {
                 return L.T("testata non letta: collegala (pagina 1) e premi \"Leggi testata\"",
                     "head unit not read: connect it (page 1) and press \"Read head unit\"");
+            }
+            if (app.ForId4 != st.Id4)
+            {
+                return st.Id4 ? L.T("questa testata ha iDrive 4, l'app e' per iDrive 5 / 6", "this head unit has iDrive 4, the app is for iDrive 5 / 6")
+                    : L.T("solo per le NBT EVO con iDrive 4: questa ha iDrive 5 / 6 e usa NBT-AAD (pagina 3)", "only for NBT EVO units with iDrive 4: this one has iDrive 5 / 6 and uses NBT-AAD (page 3)");
+            }
+            if (app.ForId4)
+            {
+                // BMW and MINI alike, and the brand is not read from an iDrive 4 HMI
+                return "";
             }
             if (car.Length == 0)
             {
@@ -508,11 +561,15 @@ namespace NbtCompanion.Core
 
         /// <summary>
         /// What to say about this app on this head unit without refusing it: an install that the author asks to update,
-        /// a combination with NBT-AAD the author has not tried. Empty list = nothing.
+        /// a combination with NBT-AAD the author has not tried, and what the author asks everybody to know. Empty list = nothing.
         /// </summary>
         public static List<string> Notes(ThirdApp app, ThirdState? st)
         {
             var notes = new List<string>();
+            if (app.Caution.Length > 0)
+            {
+                notes.Add(app.Caution);
+            }
             if (st == null || !st.Read)
             {
                 return notes;

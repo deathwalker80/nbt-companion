@@ -321,6 +321,7 @@ namespace NbtCompanion.Core
         public static void Install(HeadUnit hu, AadPackage pkg, InstallOptions opt)
         {
             Log.Section("Installazione NBT-AAD " + pkg.Tag + " (" + pkg.Build + ")");
+            hu.RefuseId4();
             RefusePackage(hu);
 
             // 1. files exactly as they will be on the head unit

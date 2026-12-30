@@ -35,7 +35,7 @@ namespace NbtCompanion.Core
     }
 
     /// <summary>
-    /// The settings of nbt-aad.env most asked for, with the values NBT-AAD documents (milestone-7/readme.md of v1.9.133,
+    /// The settings of nbt-aad.env most asked for, with the values NBT-AAD documents (milestone-7/readme.md of v1.9.134,
     /// checked against its sources), and the edits of the text: nothing here writes to the head unit.
     /// </summary>
     public static class EnvSettings
@@ -45,6 +45,7 @@ namespace NbtCompanion.Core
         public const int MaxLine = 159;
 
         public const string KombiList = "NBT_KOMBI_LIST";
+        public const string Cluster = "NBT_CLUSTER";
 
         private static EnvChoice C(string? value, string it, string en)
         {
@@ -58,12 +59,30 @@ namespace NbtCompanion.Core
             new EnvSetting
             {
                 Name = KombiList, TitleIt = "Rotella al volante: brani su quadro e HUD", TitleEn = "Steering-wheel roller: tracks in cluster and HUD",
-                DefaultIt = "solo Supra", DefaultEn = "Supra only",
-                HelpIt = "Precedente / titolo / successivo nella finestra del quadro. Serve sulle BMW serie G col quadro via Ethernet (G30, G31, G01...) quando la rotella non cambia brano. "
-                    + "NON serve su serie F e MINI. Due utenti segnalano che poi con la radio FM il nome della stazione non compare (NBT-AAD #451, #472).",
-                HelpEn = "Previous / title / next in the cluster's pop-up. For G-series BMWs with an Ethernet cluster (G30, G31, G01...) when the roller does not change track. "
-                    + "NOT for F-series and MINI. Two users report that the FM station name no longer shows afterwards (NBT-AAD #451, #472).",
+                DefaultIt = "Supra e profilo g30", DefaultEn = "Supra and g30 profile",
+                HelpIt = "Precedente / titolo / successivo nella finestra del quadro. Serve sulle BMW serie G col quadro via Ethernet (G30, G31, G01...) quando la rotella non cambia brano; "
+                    + "dalla v1.9.134 e' gia' attiva col profilo BMW G-series. NON serve su serie F e MINI. Due utenti segnalano che poi con la radio FM il nome della stazione non compare (NBT-AAD #451, #472).",
+                HelpEn = "Previous / title / next in the cluster's pop-up. For G-series BMWs with an Ethernet cluster (G30, G31, G01...) when the roller does not change track; "
+                    + "since v1.9.134 it is already on with the BMW G-series profile. NOT for F-series and MINI. Two users report that the FM station name no longer shows afterwards (NBT-AAD #451, #472).",
                 Choices = new[] { Unset, C("1", "attiva", "on"), C("0", "spenta", "off") },
+            },
+            new EnvSetting
+            {
+                Name = Cluster, TitleIt = "Tipo di quadro per le frecce", TitleEn = "Cluster type for the arrows",
+                DefaultIt = "scelta fatta in iDrive", DefaultEn = "as set in iDrive",
+                HelpIt = "La stessa scelta di \"HUD profiles\" in iDrive, su cui vince. g30 (dalla v1.9.134) e' per le BMW serie G col quadro via Ethernet: frecce e, da solo, l'elenco dei brani. "
+                    + "I 6wa sono per le BMW serie F col quadro 6WA.",
+                HelpEn = "The same choice as \"HUD profiles\" in iDrive, and it wins over it. g30 (since v1.9.134) is for G-series BMWs with an Ethernet cluster: arrows and, by itself, the track list. "
+                    + "The 6wa ones are for F-series BMWs with the 6WA cluster.",
+                Choices = new[] { Unset, C("g30", "BMW serie G", "BMW G-series"), C("6wa", "BMW serie F, 6WA", "BMW F-series, 6WA"), C("6wa-f30", "BMW F30, 6WA", "BMW F30, 6WA"), C("6wa-f15", "BMW F15, 6WA", "BMW F15, 6WA"), C("j29", "Toyota Supra", "Toyota Supra") },
+            },
+            new EnvSetting
+            {
+                Name = "NBT_CLUSTER_ROUTE_ONLY", TitleIt = "Mappa sul quadro solo durante un percorso", TitleEn = "Cluster map only during a route",
+                DefaultIt = "mappa sempre", DefaultEn = "map always",
+                HelpIt = "Senza una destinazione impostata in Android Auto la mappa sul quadro non si vede. Serve un profilo in \"Cluster map profile\". Dalla v1.9.134.",
+                HelpEn = "With no destination set in Android Auto the cluster map is not shown. Needs a \"Cluster map profile\". Since v1.9.134.",
+                Choices = new[] { Unset, C("1", "solo col percorso", "only with a route") },
             },
             new EnvSetting
             {
@@ -146,6 +165,22 @@ namespace NbtCompanion.Core
                 DefaultIt = "attivo", DefaultEn = "on",
                 HelpIt = "La pressione breve resta sempre della voce di iDrive.", HelpEn = "A short press always stays with iDrive's own voice.",
                 Choices = new[] { Unset, C("0", "spento", "off") },
+            },
+            new EnvSetting
+            {
+                Name = "NBT_BT_AUTO_SOURCE", TitleIt = "Passa da solo all'audio Bluetooth", TitleEn = "Switches to Bluetooth audio by itself",
+                DefaultIt = "scelta fatta in iDrive", DefaultEn = "as set in iDrive",
+                HelpIt = "Con 0 la radio FM continua quando parte Android Auto; le chiamate e la scelta a mano del Bluetooth funzionano comunque. Vince sulla casella di iDrive. Dalla v1.9.134.",
+                HelpEn = "With 0 FM radio keeps playing when Android Auto starts; calls and choosing Bluetooth by hand still work. Wins over the iDrive checkbox. Since v1.9.134.",
+                Choices = new[] { Unset, C("0", "la radio continua", "radio keeps playing"), C("1", "passa al Bluetooth", "switches to Bluetooth") },
+            },
+            new EnvSetting
+            {
+                Name = "NBT_BROWSER_ENT_RATE", TitleIt = "Frequenza dell'audio nativo", TitleEn = "Native audio rate",
+                DefaultIt = "scelta fatta in iDrive", DefaultEn = "as set in iDrive",
+                HelpIt = "Vale solo con l'audio nativo, non col Bluetooth. A 48000 la musica del telefono non viene ricampionata (provato dagli autori su una F30). Vince sulla casella di iDrive. Dalla v1.9.134.",
+                HelpEn = "Only with native audio, not with Bluetooth. At 48000 the phone's music is not resampled (tried by the authors on an F30). Wins over the iDrive checkbox. Since v1.9.134.",
+                Choices = new[] { Unset, C("48000", "senza ricampionare", "no resampling"), C("44100", "come prima", "as before") },
             },
             new EnvSetting
             {
@@ -264,8 +299,14 @@ namespace NbtCompanion.Core
             return found;
         }
 
+        /// <summary>Values made for an Ethernet cluster only: the roller list and the G-series profile, which brings it along.</summary>
+        public static bool EthernetClusterOnly(string name, string? value)
+        {
+            return name == KombiList && value == "1" || name == Cluster && value == "g30";
+        }
+
         /// <summary>
-        /// Why the roller list must not be switched on for this car ("" = nothing known against it). A MINI is always an F-series
+        /// Why the roller list and the G-series profile must not be switched on for this car ("" = nothing known against it). A MINI is always an F-series
         /// car: its cluster is not on Ethernet and the list never connects.
         /// </summary>
         public static string KombiListRefusal(List<string>? brands)

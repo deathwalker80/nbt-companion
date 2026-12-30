@@ -240,8 +240,44 @@ namespace NbtCompanion.Core
             return Run("on -f " + Omap + " /bin/sh -c '" + line + "'", timeoutSec, stdin, quiet);
         }
 
+        /// <summary>HMI folder of an NBT EVO that still has iDrive 4 (NBTevo_D / NBTevo_E software).</summary>
+        public const string Id4Dir = "/fs/sda0/opt/hmi/ID4";
+
+        /// <summary>iDrive 4's writable data on hu-omap.</summary>
+        public const string Id4Data = "/fs/sda1/opt/hmi/data/ID4";
+
+        private bool? _id4;
+
+        /// <summary>
+        /// The unit runs iDrive 4: its HMI folder is there and the one of iDrive 5 / 6 is not (read only, asked once). Nothing
+        /// of what NBT Companion writes is made for it.
+        /// </summary>
+        public bool IsId4
+        {
+            get
+            {
+                if (_id4 == null)
+                {
+                    CmdResult r = OmapShell("if [ -d " + Id4Dir + " ]; then echo NBTC-ID4; fi; if [ -d /opt/hmi/ID5 ]; then echo NBTC-ID5; fi", 20);
+                    _id4 = r.Text.Contains("NBTC-ID4") && !r.Text.Contains("NBTC-ID5");
+                }
+                return _id4.Value;
+            }
+        }
+
+        /// <summary>Stops on an iDrive 4 unit, before anything is copied or written.</summary>
+        public void RefuseId4()
+        {
+            if (IsId4)
+            {
+                throw new StepException(L.T("Questa NBT EVO ha ancora iDrive 4: NBT-AAD e gli altri programmi di questa app sono per iDrive 5 e 6. Non ho scritto nulla. Per iDrive 4 vedi \"NBT Evo ID4\" a pagina 13.",
+                    "This NBT EVO still has iDrive 4: NBT-AAD and the other programs of this app are for iDrive 5 and 6. Nothing was written. For iDrive 4 see \"NBT Evo ID4\" on page 13."));
+            }
+        }
+
         public void RemountRw()
         {
+            RefuseId4();
             CmdResult r = Run("mount -o remount rw /net/hu-omap/fs/sda0", 30);
             if (r.TimedOut || (r.Exit.HasValue && r.Exit.Value != 0))
             {

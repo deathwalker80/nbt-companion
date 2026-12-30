@@ -97,7 +97,7 @@ namespace NbtCompanion.UI
 
         private GhRelease? ThirdRelease(ThirdApp a)
         {
-            return _thirdReleases.TryGetValue(a.Id, out List<GhRelease>? list) ? ThirdParty.Latest(list, _cThirdPre.Checked) : null;
+            return _thirdReleases.TryGetValue(a.Id, out List<GhRelease>? list) ? ThirdParty.Latest(a, list, _cThirdPre.Checked) : null;
         }
 
         private static string KindText(ThirdApp a)
@@ -174,9 +174,10 @@ namespace NbtCompanion.UI
                 }
             }
             _thirdList.EndUpdate();
+            string brand = _thirdState == null ? "" : _thirdState.Id4 ? "iDrive 4" : _thirdState.Car.Length > 0 ? ThirdParty.CarText(_thirdState.Car) : L.T("con piu' marche (auto da scegliere)", "with more brands (choose the car)");
             _lThirdUnit.Text = _thirdState == null
                 ? L.T("testata non letta", "head unit not read")
-                : L.T("testata letta: HMI ", "head unit read: HMI ") + (_thirdState.Car.Length > 0 ? ThirdParty.CarText(_thirdState.Car) : L.T("con piu' marche (auto da scegliere)", "with more brands (choose the car)"))
+                : L.T("testata letta: HMI ", "head unit read: HMI ") + brand
                     + ", NBT-AAD " + (_thirdState.NbtAad ? L.T("presente", "present") : L.T("assente", "absent"));
         }
 
@@ -190,6 +191,11 @@ namespace NbtCompanion.UI
             }
             var sb = new StringBuilder();
             sb.AppendLine(a.Name + " - " + a.Author + "  (" + a.ProjectUrl + ")");
+            if (a.Caution.Length > 0)
+            {
+                // first, where it shows without scrolling
+                sb.AppendLine(L.T("ATTENZIONE: ", "WARNING: ") + a.Caution + ".");
+            }
             sb.AppendLine();
             sb.AppendLine(a.What);
             sb.AppendLine();
@@ -209,6 +215,11 @@ namespace NbtCompanion.UI
             if (a.MinTag.Length > 0)
             {
                 sb.AppendLine(L.T("Release offerte: dalla ", "Releases offered: from ") + a.MinTag + L.T(" in poi, perche' ", " on, because ") + a.MinWhy + ".");
+            }
+            if (a.CarTag.Length > 0)
+            {
+                sb.AppendLine(L.T("Release proposta: ", "Release offered: ") + a.CarTag + L.T(", l'ultima che l'autore da' per provata in auto. Le successive si vedono con \"Usa anche le pre-release\".",
+                    ", the last one the author reports as tried in a car. Later ones show with \"Also use pre-releases\"."));
             }
             if (a.SigSuffix.Length > 0)
             {
@@ -240,7 +251,7 @@ namespace NbtCompanion.UI
             sb.AppendLine(refusal.Length == 0
                 ? L.T("Controlli sulla testata: superati.", "Head-unit checks: passed.")
                 : L.T("Non si apre: ", "Not opened: ") + refusal + ".");
-            foreach (string n in ThirdParty.Notes(a, _thirdState))
+            foreach (string n in ThirdParty.Notes(a, _thirdState).Where(n => n != a.Caution))
             {
                 sb.AppendLine(L.T("Attenzione: ", "Warning: ") + n + ".");
             }

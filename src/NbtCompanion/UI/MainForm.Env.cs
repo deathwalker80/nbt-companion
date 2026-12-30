@@ -85,7 +85,7 @@ namespace NbtCompanion.UI
                     "Press \"Read from the head unit\" first: otherwise saving would lose the settings already there."));
                 return;
             }
-            if (s.Name == EnvSettings.KombiList && c.Value == "1")
+            if (EnvSettings.EthernetClusterOnly(s.Name, c.Value))
             {
                 string no = EnvSettings.KombiListRefusal(_unit?.Brands);
                 if (no.Length > 0)
@@ -113,9 +113,12 @@ namespace NbtCompanion.UI
             }
             notes.AddRange(EnvSettings.Problems(text));
             string roller = EnvSettings.KombiListRefusal(_unit?.Brands);
-            if (roller.Length > 0 && EnvSettings.Get(text, EnvSettings.KombiList) == "1")
+            foreach (string name in new[] { EnvSettings.KombiList, EnvSettings.Cluster })
             {
-                notes.Add(EnvSettings.KombiList + ": " + roller);
+                if (roller.Length > 0 && EnvSettings.EthernetClusterOnly(name, EnvSettings.Get(text, name)))
+                {
+                    notes.Add(name + ": " + roller);
+                }
             }
             string warn = notes.Count > 0 ? L.T("ATTENZIONE:\n", "WARNING:\n") + string.Concat(notes.Take(12).Select(n => "- " + n + "\n")) + "\n" : "";
             return Confirm(warn + L.T("Scrivo questo testo nelle impostazioni di NBT-AAD (nbt-aad.env) sulla testata?", "Write this text to the NBT-AAD settings (nbt-aad.env) on the head unit?"));

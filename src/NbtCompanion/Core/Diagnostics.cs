@@ -35,11 +35,17 @@ namespace NbtCompanion.Core
             ("omap-mnt.txt", "ls -l /mnt"),
         };
 
+        private const string AadLog = "/dev/shmem/nbt-aad.log";
+
+        /// <summary>What went before in nbt-aad.log, there once the log has passed 5 MB (NBT-AAD v1.9.134).</summary>
+        private const string AadOldLog = "/dev/shmem/nbt-aad.old.log";
+
         private static readonly string[] OmapFiles =
         {
             "/opt/sys/etc/nbt_version.txt",
             "/etc/nbt_version.txt",
-            "/dev/shmem/nbt-aad.log",
+            AadLog,
+            AadOldLog,
             "/dev/shmem/nbt-aad-app.log",
             "/dev/shmem/nbt-aad-state",
             "/dev/shmem/aa-tile.log",
@@ -62,7 +68,8 @@ namespace NbtCompanion.Core
         /// <param name="hints">Known causes read in NBT-AAD's log (LogHints).</param>
         public static string Collect(HeadUnit hu, string vin, out List<string> hints)
         {
-            hints = new List<string>();
+            string log = "";
+            string oldLog = "";
             Log.Section("Diagnostica (sola lettura)");
             string name = "diagnostica-" + (vin.Length > 0 ? vin : "testata") + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip";
             string path = Path.Combine(AppPaths.Diagnostics, name);
@@ -96,9 +103,13 @@ namespace NbtCompanion.Core
                             continue;
                         }
                         Add(zip, entry, b);
-                        if (f == "/dev/shmem/nbt-aad.log")
+                        if (f == AadLog)
                         {
-                            hints = LogHints.Read(Encoding.UTF8.GetString(b));
+                            log = Encoding.UTF8.GetString(b);
+                        }
+                        else if (f == AadOldLog)
+                        {
+                            oldLog = Encoding.UTF8.GetString(b);
                         }
                         index.AppendLine(entry + "  (" + b.Length + " byte, sha256 " + Hash.Sha256(b) + ")");
                     }
@@ -107,6 +118,7 @@ namespace NbtCompanion.Core
                         index.AppendLine("files" + f + "  (lettura non riuscita: " + ex.Message + ")");
                     }
                 }
+                hints = LogHints.Read(log, oldLog);
                 foreach (string h in hints)
                 {
                     index.AppendLine("* " + h);

@@ -253,6 +253,10 @@ namespace NbtCompanion.UI
                     + (_unit.SwVersion.Length > 0 && !_unit.IsNbtEvo
                         ? L.T("ATTENZIONE: non risulta una NBT EVO; questa app e' fatta solo per le NBT EVO ID5/ID6.\r\n", "WARNING: this does not look like an NBT EVO; this app is made for NBT EVO ID5/ID6 only.\r\n")
                         : "")
+                    + (_hu.IsId4
+                        ? L.T("ATTENZIONE: questa NBT EVO ha ancora iDrive 4. NBT-AAD e gli altri programmi di questa app sono per iDrive 5 e 6 e non si installano; per Android Auto e CarPlay c'e' \"NBT Evo ID4\" a pagina 13.\r\n",
+                            "WARNING: this NBT EVO still has iDrive 4. NBT-AAD and the other programs of this app are for iDrive 5 and 6 and are not installed; for Android Auto and CarPlay there is \"NBT Evo ID4\" on page 13.\r\n")
+                        : "")
                     + L.T("Marca nell'HMI: ", "Brand in the HMI: ") + (brands.Count > 0 ? string.Join(", ", brands) : "-") + "\r\n"
                     + "NBT-AAD: " + _installed.Summary() + "\r\n"
                     + L.T("Versione precedente conservata: ", "Previous version kept: ") + (_installed.OldDaemon ? (_installed.OldBuild.Length > 0 ? _installed.OldBuild : L.T("si", "yes")) : "no") + "\r\n"
@@ -1452,10 +1456,10 @@ namespace NbtCompanion.UI
             _lDiag.MaximumSize = Theme.S(880, 0);
             var notes = Theme.Label(L.T(
                 "Solo lettura. Comandi: uname, ifconfig, pidin, sloginfo, df, pfctl -s rules, elenchi di /opt/aa, plugin, /mnt. " +
-                "File: nbt-aad.log, nbt-aad-app.log, stato di nbt-aad, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, stato della casella, pf.conf, " +
+                "File: nbt-aad.log, nbt-aad.old.log, nbt-aad-app.log, stato di nbt-aad, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, stato della casella, pf.conf, " +
                 "e il log completo di questa app. Mai letture di dispositivi grezzi (/dev/fs0 ha riavviato la testata il 12/11).",
                 "Read only. Commands: uname, ifconfig, pidin, sloginfo, df, pfctl -s rules, listings of /opt/aa, the plugin, /mnt. " +
-                "Files: nbt-aad.log, nbt-aad-app.log, nbt-aad state, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, tile state, pf.conf, " +
+                "Files: nbt-aad.log, nbt-aad.old.log, nbt-aad-app.log, nbt-aad state, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, tile state, pf.conf, " +
                 "and the complete log of this app. Never raw device reads (/dev/fs0 rebooted the head unit on 12/11)."), Theme.Body, Theme.Dim);
             notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((notes, 0), (_lDiag, 0), (new Panel(), 100));
