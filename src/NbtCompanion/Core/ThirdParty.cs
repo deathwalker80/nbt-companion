@@ -102,6 +102,9 @@ namespace NbtCompanion.Core
         /// </summary>
         public string CarTag { get; set; } = "";
 
+        /// <summary>The author asks for a copy of the FSC codes before installing: made (read only) before his installer opens.</summary>
+        public bool CopyCodesFirst { get; set; }
+
         public string Caution => L.T(CautionIt, CautionEn);
         public string UntestedWithNbtAad => L.T(UntestedWithNbtAadIt, UntestedWithNbtAadEn);
         public string MinWhy => L.T(MinWhyIt, MinWhyEn);
@@ -281,6 +284,11 @@ namespace NbtCompanion.Core
                 TestedIt = "MINI F54 8.8\" (HMI 1703), BMW F30 ID5 1803 (vedi il progetto)", TestedEn = "MINI F54 8.8\" (HMI 1703), BMW F30 ID5 1803 (see the project)",
                 HowIt = "carplay-advanced.exe dell'autore (doppio clic): chiede cosa fare (installa, stato, disinstalla, riavvia, controllo), fa copie di riserva e chiede prima di cambiare.",
                 HowEn = "The author's carplay-advanced.exe (double-click): asks what to do (install, status, uninstall, restart, check), backs up and asks before changing.",
+                CautionIt = "su alcune testate, soprattutto serie G, dopo l'installazione sono spariti codici FSC, CarPlay o navigazione (issue #122, causa non provata). L'autore chiede di salvare prima i codici: NBT Companion li copia sul PC prima di aprire l'installatore. "
+                    + "Se CarPlay sparisce non riavviare piu' volte; a un proprietario col CarPlay di fabbrica e' tornato con \"Aggiorna servizi BMW\" nel menu ConnectedDrive",
+                CautionEn = "on some units, mostly G-series, FSC codes, CarPlay or navigation were gone after the installation (issue #122, cause not proven). The author asks to back up the codes first: NBT Companion copies them to the PC before it opens the installer. "
+                    + "If CarPlay disappears do not restart again and again; for one owner with factory CarPlay it came back with \"Update BMW services\" in the ConnectedDrive menu",
+                CopyCodesFirst = true,
                 Kind = ThirdKind.WindowsZip, Asset = @"^nbtevo-carplay-advanced\.zip$", Launch = "carplay-advanced.exe",
                 Markers = new[] { "/var/opt/hmi/data/rw/Plugins/CarPlayMenu" }, Group = CarPlayGroup,
                 MinTag = "v2.0.0-rc.1",
@@ -324,13 +332,14 @@ namespace NbtCompanion.Core
                 Brands = new[] { "bmw", "mini" }, Generations = "ID4", ForId4 = true,
                 WhatIt = "Android Auto e CarPlay, senza fili o via cavo, sulle NBT EVO che hanno ancora iDrive 4 (dove NBT-AAD non funziona).",
                 WhatEn = "Android Auto and CarPlay, wireless or by cable, on NBT EVO units that still have iDrive 4 (where NBT-AAD does not work).",
-                NeedsIt = "BMW o MINI con NBT EVO e iDrive 4 (software NBTevo_D... o NBTevo_E...); SSH gia' aperto: ne' il progetto ne' la pagina 2 lo aprono su iDrive 4.",
-                NeedsEn = "BMW or MINI with NBT EVO and iDrive 4 (NBTevo_D... or NBTevo_E... software); SSH already open: neither the project nor page 2 opens it on iDrive 4.",
-                TestedIt = "NBTevo_D15252I, E15351B, E15413A, E16202A, E16382A, E17235A (elenco dell'installatore 1.7.2)", TestedEn = "NBTevo_D15252I, E15351B, E15413A, E16202A, E16382A, E17235A (list in the 1.7.2 installer)",
+                NeedsIt = "BMW o MINI con NBT EVO e iDrive 4 (software NBTevo_C..., D... o E...); SSH gia' aperto: ne' il progetto ne' la pagina 2 lo aprono su iDrive 4.",
+                NeedsEn = "BMW or MINI with NBT EVO and iDrive 4 (NBTevo_C..., D... or E... software); SSH already open: neither the project nor page 2 opens it on iDrive 4.",
+                TestedIt = "NBTevo_C14484J, D15182I, D15252I, E15351B, E15413A, E15501A, E16202A, E16382A, E17235A (elenco dell'installatore 1.8). La 1.8.1 chiude altre falle di sicurezza ma e' provata solo su un PC",
+                TestedEn = "NBTevo_C14484J, D15182I, D15252I, E15351B, E15413A, E15501A, E16202A, E16382A, E17235A (list in the 1.8 installer). 1.8.1 closes more security gaps but is tested on a PC only",
                 HowIt = "Installatore Windows dell'autore: controlla che la testata abbia iDrive 4, rilegge ogni file copiato, disinstalla. Aggiunge due cartelle e non cambia i file di BMW.",
                 HowEn = "The author's Windows installer: checks that the unit has iDrive 4, reads back every copied file, uninstalls. It adds two folders and changes no BMW file.",
                 Kind = ThirdKind.WindowsExe, Asset = @"^NBT-Evo-ID4-Installer-.*\.exe$",
-                CarTag = "v1.7.2-beta",
+                CarTag = "v1.8-beta",
                 Markers = new[] { HeadUnit.Id4Data + "/Plugins/NbtAad4", HeadUnit.Id4Data + "/Plugins/NbtCarPlay4" },
             },
         };

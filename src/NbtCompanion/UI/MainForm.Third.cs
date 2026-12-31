@@ -314,6 +314,16 @@ namespace NbtCompanion.UI
                 {
                     Log.Write("ATTENZIONE " + a.Name + ": " + n);
                 }
+                if (a.CopyCodesFirst)
+                {
+                    FscCopy.Result codes = FscCopy.Save(_hu!, _disc?.Vin ?? "");
+                    if (!codes.Complete && !Ui(() => Confirm(codes.Text() + "\n\n" + L.T(
+                            "L'autore chiede di non installare senza una copia dei codici. Apro lo stesso l'installatore?",
+                            "The author asks not to install without a copy of the codes. Open the installer anyway?"))))
+                    {
+                        throw new StepException(a.Name + L.T(": annullato, copia dei codici FSC non completa.", ": cancelled, copy of the FSC codes not complete."));
+                    }
+                }
                 string path = ThirdParty.Prepare(a, r);
                 _thirdFolders[a.Id] = ThirdParty.Folder(a, r);
                 ThirdParty.Open(path);

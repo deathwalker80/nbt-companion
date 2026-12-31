@@ -19,6 +19,25 @@ namespace NbtCompanion.Core
         public const string PinnedSha256 = "1bb80ecab6f209364ed9d498407597aac5a9008ac9eb3a7599221470d652e426";
         public const string PinnedDate = "2026-11-07";
 
+        /// <summary>
+        /// Commit of 30/12/2026: checks the unit before and after, stops at the first refused step. Read, and its offline tests
+        /// passed; its author says the recovery still needs validation on hardware, so it is used only when the user asks.
+        /// </summary>
+        public const string KnownNewCommit = "be3dec1c00c26774425afbae1b83d8b604a95fd6";
+        public const string KnownNewSha256 = "1c02cc60b63426b615ee5dda3f53535a0d65926c26ccb69a3e55baef79d6d2e3";
+
+        public enum Outcome
+        {
+            /// <summary>The script says the file was sent and the unit came back.</summary>
+            Written,
+            /// <summary>The file was sent, but the script did not confirm the unit afterwards.</summary>
+            SentNotConfirmed,
+            /// <summary>The transfer never started: nothing written.</summary>
+            NothingSent,
+            /// <summary>The transfer started and was not completed: the state of the file is not known.</summary>
+            Unknown,
+        }
+
         public sealed class Python
         {
             public string Exe { get; set; } = "";
@@ -79,6 +98,10 @@ namespace NbtCompanion.Core
         public static void Approve(Settings s, GhCommit c)
         {
             byte[] data = GitHub.Download(RawUrl(c.Sha));
+            if (c.Sha == KnownNewCommit && Hash.Sha256(data) != KnownNewSha256)
+            {
+                throw new StepException(L.T("Lo script scaricato non e' quello controllato per questo commit: non lo uso.", "The downloaded script is not the one checked for this commit: not used."));
+            }
             s.ApprovedUnlockerCommit = c.Sha;
             s.ApprovedUnlockerSha256 = Hash.Sha256(data);
             s.Save();
@@ -205,11 +228,30 @@ namespace NbtCompanion.Core
         }
 
         /// <summary>revert = false: OPT_DEBUG RUN (SSH open after the reboot); true: factory starter.cfg (SSH closed).</summary>
-        public static bool Flash(Python py, string script, string? host, bool revert)
+        public static Outcome Flash(Python py, string script, string? host, bool revert)
         {
             string args = "--commit" + (revert ? " --revert" : "") + (string.IsNullOrWhiteSpace(host) ? "" : " --host " + host);
-            string o = Run(py, script, args);
-            return revert ? o.Contains("REVERT WRITE SENT") : o.Contains("OPT_DEBUG WRITE SENT");
+            return OutcomeOf(Run(py, script, args), revert);
+        }
+
+        /// <summary>
+        /// Reads the script's own lines. Closing ends with "REVERT WRITE SENT" up to 1791228 and with "Stock file sent." from
+        /// be3dec1 on; "== SWDL write" is the line before the first byte is sent, in both.
+        /// </summary>
+        public static Outcome OutcomeOf(string output, bool revert)
+        {
+            bool done = revert
+                ? output.Contains("REVERT WRITE SENT", StringComparison.Ordinal) || output.Contains("Stock file sent.", StringComparison.Ordinal)
+                : output.Contains("OPT_DEBUG WRITE SENT", StringComparison.Ordinal);
+            if (done)
+            {
+                return Outcome.Written;
+            }
+            if (output.Contains("*** WRITE SENT", StringComparison.Ordinal))
+            {
+                return Outcome.SentNotConfirmed;
+            }
+            return output.Contains("== SWDL write (", StringComparison.Ordinal) ? Outcome.Unknown : Outcome.NothingSent;
         }
     }
 }

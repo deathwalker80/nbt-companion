@@ -134,7 +134,7 @@ namespace NbtCompanion.Shots
         private static void Snapshot(string data)
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("NBT-Companion-Shots/1.3.7");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("NBT-Companion-Shots/1.3.8");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             var repos = new List<(string file, string repo)> { ("aad", AadRepo) };
             repos.AddRange(ThirdParty.Catalogue.Select(a => (a.Id, a.Repo)));

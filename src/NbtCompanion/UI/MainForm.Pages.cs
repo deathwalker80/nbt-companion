@@ -343,14 +343,16 @@ namespace NbtCompanion.UI
         private const string SshRiskIt =
             "RISCHIO NOTO (issue #3 e #6 del repository di Xayanix): su alcune testate lo script porta la testata in modalita' Flash, viene rifiutato e la lascia a schermo nero. " +
             "Secondo chi l'ha avuto succede sulle testate patchate con HUTOOL3 (FSC), non su quelle fatte con Feature Installer. L'app NON puo' verificare se la testata e' patchata: " +
-            "se lo e' con HUTOOL3, non aprire SSH con questo metodo. Chi e' rimasto a schermo nero ha ripreso la testata con un flash in E-Sys (BTLD, SWFL, CAFD) o con Feature Installer " +
+            "se lo e' con HUTOOL3, non aprire SSH con questo metodo. SE LO SCHERMO RESTA NERO: non rilanciare apertura o chiusura; prima di un flash controlla la modalita' trasporto (errore 026300). Due proprietari ne sono usciti solo togliendola, " +
+            "uno con ISTA (funzione di servizio \"Delete transport mode\", F30, issue #7), uno con INPA (issue #3). Altri hanno ripreso la testata con un flash in E-Sys (BTLD, SWFL, CAFD) o con Feature Installer " +
             "(su una G30, dopo il flash, CarPlay non c'era piu'); il 19/11 una BMW e' ripartita con riavvio forzato (tasto di accensione 30 s) e codifica della HU in E-Sys. " +
             "Nella issue #7 (\"Don't use it, it will BRICK your iDrive\") un altro utente riporta testata bloccata: schermo nero e tasti senza risposta.";
 
         private const string SshRiskEn =
             "KNOWN RISK (issues #3 and #6 of Xayanix's repository): on some head units the script puts the unit in Flash mode, is refused and leaves it on a black screen. " +
             "According to the people it happened to, it happens on units patched with HUTOOL3 (FSC), not on the ones done with Feature Installer. The app CANNOT check whether the unit is patched: " +
-            "if it is patched with HUTOOL3, do not open SSH with this method. People left on a black screen got the unit back with a flash in E-Sys (BTLD, SWFL, CAFD) or with Feature Installer " +
+            "if it is patched with HUTOOL3, do not open SSH with this method. IF THE SCREEN STAYS BLACK: do not run open or close again; before any flash check transport mode (fault 026300). Two owners got out just by deleting it, " +
+            "one with ISTA (service function \"Delete transport mode\", F30, issue #7), one with INPA (issue #3). Others got the unit back with a flash in E-Sys (BTLD, SWFL, CAFD) or with Feature Installer " +
             "(on a G30, after the flash, CarPlay was gone); on 19/11 a BMW came back with a forced reboot (power button 30 s) and coding of the HU in E-Sys. " +
             "In issue #7 (\"Don't use it, it will BRICK your iDrive\") another user reports a frozen unit: black screen and dead buttons.";
 
@@ -407,8 +409,11 @@ namespace NbtCompanion.UI
             }
             GhCommit c = _newerCommit;
             if (!Confirm(L.T("Usare d'ora in poi il commit ", "Use from now on commit ") + c.Sha.Substring(0, 7) + " (" + c.Date.ToString("yyyy-MM-dd") + "):\n" + c.Message
-                + L.T("\n\nNon e' stato verificato con questa versione dell'app. Leggi prima le modifiche su GitHub. Procedo?",
-                    "\n\nIt was not checked with this app version. Read the changes on GitHub first. Go on?")))
+                + (c.Sha == Unlocker.KnownNewCommit
+                    ? L.T("\n\nControlla la testata prima e dopo e si ferma al primo passo rifiutato. Con questa versione dell'app e' stato provato solo sul PC; l'autore scrive che il recupero e' ancora da provare su una testata. Procedo?",
+                        "\n\nIt checks the head unit before and after and stops at the first refused step. With this app version it was tried on a PC only; its author writes that the recovery still needs validation on a head unit. Go on?")
+                    : L.T("\n\nNon e' stato verificato con questa versione dell'app. Leggi prima le modifiche su GitHub. Procedo?",
+                        "\n\nIt was not checked with this app version. Read the changes on GitHub first. Go on?"))))
             {
                 return;
             }
@@ -476,10 +481,19 @@ namespace NbtCompanion.UI
             }, false);
         }
 
+        /// <summary>The way out two owners reported (Xayanix's issues #3 and #7), to try before any flash.</summary>
+        private static string TransportHelp()
+        {
+            return L.T("Errore 026300 attivo o modalita' energia non normale: la testata puo' essere in modalita' trasporto. Prima di un flash, con un mantenitore di carica collegato: ISTA, funzione di servizio \"Delete transport mode\" "
+                    + "(Vehicle Management > Service Functions > Maintenance and Pre-delivery Check). Con questa un proprietario ha riavuto lo schermo, un altro con INPA. Non vale per ogni schermo nero.",
+                "Fault 026300 active or energy mode not normal: the head unit may be in transport mode. Before any flash, with a battery charger connected: ISTA, service function \"Delete transport mode\" "
+                    + "(Vehicle Management > Service Functions > Maintenance and Pre-delivery Check). One owner got the screen back with it, another one with INPA. It is not the cause of every black screen.");
+        }
+
         /// <summary>Reads and logs the modes; warns in plain words when the head unit is not in the normal energy mode.</summary>
         private HuModeReading ReportModes(string gateway)
         {
-            Log.Write(L.T("Sola lettura via HSFZ ", "Read only over HSFZ ") + gateway + ":" + Hsfz.Port + " (22 100A, 22 F186)");
+            Log.Write(L.T("Sola lettura via HSFZ ", "Read only over HSFZ ") + gateway + ":" + Hsfz.Port + " (22 100A, 22 F186, 19 02 01)");
             HuModeReading m = Hsfz.ReadModes(gateway);
             Log.Write(m.Summary());
             if (m.EnergyNormal)
@@ -497,6 +511,10 @@ namespace NbtCompanion.UI
             else
             {
                 Log.Write(L.T("Modalita' energia non letta: vedi la riga sopra.", "Energy mode not read: see the line above."));
+            }
+            if (m.Abnormal)
+            {
+                Log.Write(TransportHelp());
             }
             return m;
         }
@@ -576,7 +594,12 @@ namespace NbtCompanion.UI
                 _hu.Dispose();
                 _hu = null;
             }
-            bool written = Unlocker.Flash(py, script, gateway, revert);
+            if (gateway != null && ReportModes(gateway).Abnormal)
+            {
+                throw new StepException(L.T("La testata non e' in uso normale (vedi il log): non lancio lo script, non scrivo nulla. Ne' apertura ne' chiusura la fanno uscire da questo stato.",
+                    "The head unit is not in normal use (see the log): the script is not started, nothing is written. Neither opening nor closing gets it out of this state."));
+            }
+            Unlocker.Outcome outcome = Unlocker.Flash(py, script, gateway, revert);
             // the script calls the unit "back in app" as soon as it answers 22 F186 = 01, without reading the energy
             // mode again (19/11: EnergyMode stayed 03 through six refused EnergyOff); read it here, read only
             string? diag = gateway ?? _disc?.Gateway;
@@ -591,10 +614,17 @@ namespace NbtCompanion.UI
                 Log.Write(L.T("Gateway HSFZ non noto: modalita' energia non letta. Usa \"Leggi modalita' energia\".",
                     "HSFZ gateway unknown: energy mode not read. Use \"Read energy mode\"."));
             }
-            if (!written)
+            if (outcome != Unlocker.Outcome.Written)
             {
-                throw new StepException(L.T("Lo script non ha confermato la scrittura (vedi log): starter.cfg non cambiato.",
-                    "The script did not confirm the write (see the log): starter.cfg not changed.")
+                throw new StepException(outcome switch
+                    {
+                        Unlocker.Outcome.NothingSent => L.T("Lo script si e' fermato prima di inviare il file (vedi log): starter.cfg non cambiato.",
+                            "The script stopped before sending the file (see the log): starter.cfg not changed."),
+                        Unlocker.Outcome.SentNotConfirmed => L.T("Lo starter.cfg e' stato inviato, ma lo script non ha confermato che la testata sia tornata normale (vedi log). Non rilanciare: controlla schermo e audio e premi \"Leggi modalita' energia\".",
+                            "The starter.cfg was sent, but the script did not confirm that the head unit is back to normal (see the log). Do not run it again: check screen and sound and press \"Read energy mode\"."),
+                        _ => L.T("L'invio del file e' cominciato e non e' finito (vedi log): lo stato dello starter.cfg non e' noto. Non rilanciare: premi \"Leggi modalita' energia\".",
+                            "Sending the file started and did not finish (see the log): the state of the starter.cfg is not known. Do not run it again: press \"Read energy mode\"."),
+                    }
                     + (modes != null && modes.EnergyNotNormal
                         ? L.T(" La testata e' rimasta in modalita' energia ", " The head unit stayed in energy mode ") + modes.EnergyMode!.Value.ToString("X2")
                             + L.T(": vedi il log, non rilanciare.", ": see the log, do not run it again.")
@@ -1457,10 +1487,10 @@ namespace NbtCompanion.UI
             var notes = Theme.Label(L.T(
                 "Solo lettura. Comandi: uname, ifconfig, pidin, sloginfo, df, pfctl -s rules, elenchi di /opt/aa, plugin, /mnt. " +
                 "File: nbt-aad.log, nbt-aad.old.log, nbt-aad-app.log, stato di nbt-aad, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, stato della casella, pf.conf, " +
-                "e il log completo di questa app. Mai letture di dispositivi grezzi (/dev/fs0 ha riavviato la testata il 12/11).",
+                "contatore dei crash di BMW, segno di una partizione riformattata, e il log completo di questa app. I codici FSC non ci sono: sono privati, \"Copia codici FSC\" li salva solo su questo PC. Mai letture di dispositivi grezzi (/dev/fs0 ha riavviato la testata il 12/11).",
                 "Read only. Commands: uname, ifconfig, pidin, sloginfo, df, pfctl -s rules, listings of /opt/aa, the plugin, /mnt. " +
                 "Files: nbt-aad.log, nbt-aad.old.log, nbt-aad-app.log, nbt-aad state, aa-tile.log, nbt-aad.env, NbtAad.xml/manifest, start_webserver.sh, tile state, pf.conf, " +
-                "and the complete log of this app. Never raw device reads (/dev/fs0 rebooted the head unit on 12/11)."), Theme.Body, Theme.Dim);
+                "BMW's crash counter, the mark of a reformatted partition, and the complete log of this app. The FSC codes are not in it: they are private, \"Copy FSC codes\" saves them on this PC only. Never raw device reads (/dev/fs0 rebooted the head unit on 12/11)."), Theme.Body, Theme.Dim);
             notes.MaximumSize = Theme.S(880, 0);
             Control content = Grid((notes, 0), (_lDiag, 0), (new Panel(), 100));
             return Page(L.T("Diagnostica", "Diagnostics"),
@@ -1470,10 +1500,15 @@ namespace NbtCompanion.UI
                 {
                     string path = Diagnostics.Collect(_hu!, _disc?.Vin ?? "", out List<string> hints);
                     string text = path + "\n\n" + (hints.Count > 0
-                        ? L.T("Nel log di NBT-AAD:", "In NBT-AAD's log:") + "\n" + string.Join("\n", hints.Select(h => "- " + h))
+                        ? L.T("Trovato:", "Found:") + "\n" + string.Join("\n", hints.Select(h => "- " + h))
                         : L.T("Nel log di NBT-AAD non c'e' nessuna delle cause che l'app riconosce.", "NBT-AAD's log holds none of the causes the app knows."));
                     Ui(() => _lDiag.Text = text);
                 }), true),
+                Act(L.T("Copia codici FSC", "Copy FSC codes"), () => RunTask(L.T("Copia dei codici FSC", "Copy of the FSC codes"), () =>
+                {
+                    string text = FscCopy.Save(_hu!, _disc?.Vin ?? "").Text();
+                    Ui(() => _lDiag.Text = text);
+                })),
                 Act(L.T("Apri cartella", "Open folder"), () => OpenFolder(AppPaths.Diagnostics)));
         }
 

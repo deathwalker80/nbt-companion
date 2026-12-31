@@ -13,6 +13,10 @@ namespace NbtCompanion.Core
         public string EnergyText { get; set; } = "";
         public string StateText { get; set; } = "";
 
+        /// <summary>Fault 026300 (transport mode) active now; null when not read.</summary>
+        public bool? TransportFault { get; set; }
+        public string FaultText { get; set; } = "";
+
         /// <summary>True only when the head unit answered EnergyMode 00 (normal).</summary>
         public bool EnergyNormal
         {
@@ -27,15 +31,21 @@ namespace NbtCompanion.Core
 
         public string Summary()
         {
-            return "EnergyMode (22 100A): " + EnergyText + " | stato (22 F186): " + StateText;
+            return "EnergyMode (22 100A): " + EnergyText + " | stato (22 F186): " + StateText + " | 026300 (19 02 01): " + FaultText;
+        }
+
+        /// <summary>True when the unit itself says it is not in normal use: opening or closing SSH now would make it worse.</summary>
+        public bool Abnormal
+        {
+            get { return EnergyNotNormal || TransportFault == true; }
         }
     }
 
     /// <summary>
     /// READ-ONLY diagnostic reads of the head unit over BMW HSFZ (TCP 6801), the same framing Xayanix's script uses:
     /// u32 payload length | u16 control (0x0001) | tester 0xF4 | head unit 0x63 | UDS. Only ReadDataByIdentifier (22)
-    /// is ever sent: no session change, no routine, no write. 22 100A = EnergyMode (00 normal, 03 Flash),
-    /// 22 F186 = state (01 application, 02 programming, 03 flash transition).
+    /// and the list of active faults (19 02 01) are ever sent: no session change, no routine, no write, no fault cleared.
+    /// 22 100A = EnergyMode (00 normal, 03 Flash), 22 F186 = state (01 application, 02 programming, 03 flash transition).
     /// </summary>
     public static class Hsfz
     {
@@ -46,6 +56,9 @@ namespace NbtCompanion.Core
         public static readonly byte[] ReadEnergyMode = { 0x22, 0x10, 0x0A };
         public static readonly byte[] ReadState = { 0x22, 0xF1, 0x86 };
 
+        /// <summary>Faults failing now (reportDTCByStatusMask, testFailed): the same request Xayanix's script uses.</summary>
+        public static readonly byte[] ReadActiveFaults = { 0x19, 0x02, 0x01 };
+
         public static HuModeReading ReadModes(string host, int timeoutMs = 3000)
         {
             var r = new HuModeReading();
@@ -53,14 +66,36 @@ namespace NbtCompanion.Core
             NetworkStream? s = Open(client, host, timeoutMs, out string error);
             if (s == null)
             {
-                r.EnergyText = r.StateText = error;
+                r.EnergyText = r.StateText = r.FaultText = error;
                 return r;
             }
             r.EnergyMode = ReadByte(s, ReadEnergyMode, out string et);
             r.EnergyText = et;
             r.State = ReadByte(s, ReadState, out string st);
             r.StateText = st;
+            byte[]? faults = Ask(s, ReadActiveFaults, 0x59, 1, out string ft);
+            r.TransportFault = faults == null ? null : TransportFaultIn(faults);
+            r.FaultText = faults == null ? ft
+                : r.TransportFault == null ? L.T("risposta non capita (", "answer not understood (") + BitConverter.ToString(faults).Replace("-", " ") + ")"
+                : r.TransportFault.Value ? L.T("ATTIVO", "ACTIVE") : L.T("non attivo", "not active");
             return r;
+        }
+
+        /// <summary>Data after "59 02": status mask, then 4 bytes per fault (code, status). Null when it is not that.</summary>
+        public static bool? TransportFaultIn(byte[] data)
+        {
+            if (data.Length < 1 || (data[0] & 1) == 0 || (data.Length - 1) % 4 != 0)
+            {
+                return null;
+            }
+            for (int i = 1; i < data.Length; i += 4)
+            {
+                if (data[i] == 0x02 && data[i + 1] == 0x63 && data[i + 2] == 0x00 && (data[i + 3] & 1) != 0)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>22 F101: BMW SVK (software and hardware units of the head unit, each with main.sub.patch version).</summary>
@@ -114,6 +149,12 @@ namespace NbtCompanion.Core
             {
                 throw new ArgumentException("only ReadDataByIdentifier is allowed");
             }
+            return Ask(s, request, 0x62, 2, out text);
+        }
+
+        /// <summary>Sends one read request and returns what follows the answer code and its echo bytes, or null with the reason.</summary>
+        private static byte[]? Ask(NetworkStream s, byte[] request, byte answer, int echo, out string text)
+        {
             try
             {
                 s.Write(Frame(request));
@@ -129,12 +170,12 @@ namespace NbtCompanion.Core
                     {
                         continue;
                     }
-                    if (uds.Length >= 3 && uds[0] == 0x62 && uds[1] == request[1] && uds[2] == request[2])
+                    if (uds.Length > echo && uds[0] == answer && uds.AsSpan(1, echo).SequenceEqual(request.AsSpan(1, echo)))
                     {
                         text = "";
-                        return uds.AsSpan(3).ToArray();
+                        return uds.AsSpan(1 + echo).ToArray();
                     }
-                    if (uds.Length >= 3 && uds[0] == 0x7F && uds[1] == 0x22)
+                    if (uds.Length >= 3 && uds[0] == 0x7F && uds[1] == request[0])
                     {
                         text = L.T("rifiutato, NRC ", "refused, NRC ") + uds[2].ToString("X2") + " (" + BitConverter.ToString(uds).Replace("-", " ") + ")";
                         return null;

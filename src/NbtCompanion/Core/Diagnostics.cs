@@ -12,6 +12,12 @@ namespace NbtCompanion.Core
     /// </summary>
     public static class Diagnostics
     {
+        /// <summary>BMW writes it when it had to reformat the data partition of hu-omap.</summary>
+        private const string ReformatMark = "/var/PARTITION_REFORMATTED.txt";
+
+        /// <summary>BMW's crash counter. Saved as it is, not read: its format is not documented.</summary>
+        private const string CrashCounter = "/var/opt/sys/persistence/early/pers_CSI_NBTRecoveryManager";
+
         private static readonly (string name, string cmd)[] Jacinto =
         {
             ("jacinto-uname.txt", "uname -a"),
@@ -20,6 +26,7 @@ namespace NbtCompanion.Core
             ("jacinto-pidin.txt", "pidin"),
             ("jacinto-sloginfo.txt", "sloginfo"),
             ("jacinto-df.txt", "df -k"),
+            ("jacinto-ls-persistence.txt", "ls -l " + FscCopy.Second),
         };
 
         private static readonly (string name, string cmd)[] OmapCmds =
@@ -33,6 +40,8 @@ namespace NbtCompanion.Core
             ("omap-ls-aa.txt", "ls -l /opt/aa/ /opt/hmi/ID5/data/ro/Plugins/NbtAad/ /opt/aa-tile/ /var/opt/aa-tile/ /var/opt/aa/ " + AadInstaller.PkgAppDir + "/ " + AadInstaller.PkgDataDir + "/"),
             ("omap-ls-hmi-ro.txt", "ls -l /opt/hmi/ID5/data/ro/"),
             ("omap-mnt.txt", "ls -l /mnt"),
+            // names, sizes and dates only: the FSC files themselves are private and never go in the ZIP (FscCopy)
+            ("omap-ls-persistence.txt", "ls -l " + ReformatMark + " " + CrashCounter + " " + FscCopy.Main + " /var/dump"),
         };
 
         private const string AadLog = "/dev/shmem/nbt-aad.log";
@@ -63,13 +72,16 @@ namespace NbtCompanion.Core
             "/opt/aa/menu-look-backup/brand",
             "/fs/sda0/etc/pf.conf",
             "/etc/pf.conf",
+            ReformatMark,
+            CrashCounter,
         };
 
-        /// <param name="hints">Known causes read in NBT-AAD's log (LogHints).</param>
+        /// <param name="hints">Known causes read in NBT-AAD's log (LogHints), and a reformatted data partition.</param>
         public static string Collect(HeadUnit hu, string vin, out List<string> hints)
         {
             string log = "";
             string oldLog = "";
+            bool reformatted = false;
             Log.Section("Diagnostica (sola lettura)");
             string name = "diagnostica-" + (vin.Length > 0 ? vin : "testata") + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip";
             string path = Path.Combine(AppPaths.Diagnostics, name);
@@ -111,6 +123,10 @@ namespace NbtCompanion.Core
                         {
                             oldLog = Encoding.UTF8.GetString(b);
                         }
+                        else if (f == ReformatMark)
+                        {
+                            reformatted = true;
+                        }
                         index.AppendLine(entry + "  (" + b.Length + " byte, sha256 " + Hash.Sha256(b) + ")");
                     }
                     catch (StepException ex)
@@ -119,6 +135,11 @@ namespace NbtCompanion.Core
                     }
                 }
                 hints = LogHints.Read(log, oldLog);
+                if (reformatted)
+                {
+                    hints.Add(L.T("La testata ha gia' riformattato la sua partizione dati (/var/PARTITION_REFORMATTED.txt): possono mancare plugin, profili, telefoni e codici FSC. Non riavviarla piu' volte di fila e salva subito i codici rimasti con \"Copia codici FSC\".",
+                        "The head unit has already reformatted its data partition (/var/PARTITION_REFORMATTED.txt): plugins, profiles, phones and FSC codes may be missing. Do not restart it again and again, and save the codes that are left now with \"Copy FSC codes\"."));
+                }
                 foreach (string h in hints)
                 {
                     index.AppendLine("* " + h);
