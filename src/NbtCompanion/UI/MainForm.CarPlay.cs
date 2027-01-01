@@ -23,7 +23,7 @@ namespace NbtCompanion.UI
                 "(voce in iDrive, manopola, tasti al volante, Siri col microfono dell'auto, audio non compresso, brano su quadro e HUD). Col Wi-Fi dell'iPhone acceso resta la CarPlay wireless.\n" +
                 "Serve la CarPlay di serie gia' attiva. Il progetto scrive righe PCM e LibPath in carplay.ini, un servizio in " + WiredCarPlay.Dir +
                 " e una patch di 4 byte in RAM su Connectivity; ogni passo ha copia e annullamento.\n" +
-                "Stato del progetto: provato su UNA sola auto (" + WiredCarPlay.TestedFirmware + "), nessun binario pubblicato, la patch dipende dal firmware. " +
+                "Stato del progetto: funziona su tre auto (" + WiredCarPlay.TestedText + "), nessun binario pubblicato, la patch dipende dal firmware. " +
                 "Per questo l'app oggi NON installa nulla: fa solo il controllo in sola lettura qui sotto (carplay.ini, file del progetto, altre modifiche CarPlay, " +
                 "compatibilita' delle patch c1/c2/w1 col firmware di questa testata) e tiene sul PC le copie di Connectivity e libconn_carplay.so che servono a costruire conn_patch. " +
                 "L'installazione arriva solo dopo la prova in emulatore e in auto.",
@@ -31,7 +31,7 @@ namespace NbtCompanion.UI
                 "(iDrive entry, knob, steering-wheel keys, Siri with the car's microphone, uncompressed sound, track on the cluster and HUD). With the iPhone's Wi-Fi on, wireless CarPlay stays.\n" +
                 "Factory CarPlay must already be active. The project writes PCM lines and LibPath into carplay.ini, a service into " + WiredCarPlay.Dir +
                 " and a 4-byte patch in Connectivity's RAM; every step has a backup and an undo.\n" +
-                "Project status: tested on ONE car only (" + WiredCarPlay.TestedFirmware + "), no published binaries, the patch depends on the firmware. " +
+                "Project status: works on three cars (" + WiredCarPlay.TestedText + "), no published binaries, the patch depends on the firmware. " +
                 "So today the app installs NOTHING: it only runs the read-only check below (carplay.ini, the project's files, other CarPlay mods, " +
                 "whether patches c1/c2/w1 match this head unit's firmware) and keeps on the PC the copies of Connectivity and libconn_carplay.so needed to build conn_patch. " +
                 "The install comes only after the test in the emulator and in the car."), Theme.Body, Theme.Dim);

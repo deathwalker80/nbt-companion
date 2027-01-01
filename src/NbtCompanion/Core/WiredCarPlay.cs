@@ -45,7 +45,7 @@ namespace NbtCompanion.Core
 
         public bool TestedFirmware
         {
-            get { return SwVersion == WiredCarPlay.TestedFirmware; }
+            get { return WiredCarPlay.TestedFirmwares.Contains(SwVersion); }
         }
 
         /// <summary>What the project's own installer would do on this unit, in plain words.</summary>
@@ -76,10 +76,10 @@ namespace NbtCompanion.Core
                         "Partial: patch w1 does not match, wired CarPlay would run without track names on the cluster and HUD.");
                 }
                 return TestedFirmware
-                    ? L.T("Firmware uguale a quello provato dal progetto (" + WiredCarPlay.TestedFirmware + ") e patch compatibili.",
-                        "Same firmware as the one the project tested (" + WiredCarPlay.TestedFirmware + ") and the patches match.")
-                    : L.T("Patch compatibili, ma il firmware (" + (SwVersion.Length > 0 ? SwVersion : "?") + ") non e' quello provato dal progetto (" + WiredCarPlay.TestedFirmware + ").",
-                        "Patches match, but the firmware (" + (SwVersion.Length > 0 ? SwVersion : "?") + ") is not the one the project tested (" + WiredCarPlay.TestedFirmware + ").");
+                    ? L.T("Firmware fra quelli provati in auto (" + WiredCarPlay.TestedText + ") e patch w1 compatibile.",
+                        "Firmware among the ones tried in a car (" + WiredCarPlay.TestedText + ") and patch w1 matches.")
+                    : L.T("Patch compatibili, ma il firmware (" + (SwVersion.Length > 0 ? SwVersion : "?") + ") non e' fra quelli provati in auto (" + WiredCarPlay.TestedText + ").",
+                        "Patches match, but the firmware (" + (SwVersion.Length > 0 ? SwVersion : "?") + ") is not among the ones tried in a car (" + WiredCarPlay.TestedText + ").");
             }
         }
 
@@ -87,7 +87,7 @@ namespace NbtCompanion.Core
         {
             var sb = new StringBuilder();
             sb.Append(L.T("Firmware: ", "Firmware: ")).Append(SwVersion.Length > 0 ? SwVersion : "?")
-                .Append(TestedFirmware ? L.T(" (provato dal progetto)", " (tested by the project)") : L.T(" (provato dal progetto: " + WiredCarPlay.TestedFirmware + ")", " (tested by the project: " + WiredCarPlay.TestedFirmware + ")")).Append("\r\n");
+                .Append(TestedFirmware ? L.T(" (provato in auto)", " (tried in a car)") : L.T(" (provati in auto: " + WiredCarPlay.TestedText + ")", " (tried in a car: " + WiredCarPlay.TestedText + ")")).Append("\r\n");
             sb.Append("carplay.ini: ").Append(CarPlayIni
                 ? FormatLines + L.T(" righe FormatSupport, di cui PCM ", " FormatSupport lines, PCM ") + PcmLines
                     + "; LibPath " + (LibPath.Length > 0 ? LibPath : "-")
@@ -114,15 +114,23 @@ namespace NbtCompanion.Core
     }
 
     /// <summary>
-    /// Wired (USB) CarPlay of bw0711/nbt-evo-wired-carplay (GPL-3.0, first public 27/11/2026, tested on one car,
-    /// NBTevo_N18032I). This class only READS the head unit: carplay.ini, the project's folder, other CarPlay mods, and
+    /// Wired (USB) CarPlay of bw0711/nbt-evo-wired-carplay (GPL-3.0, first public 27/11/2026, works on three
+    /// cars, see TestedFirmwares). This class only READS the head unit: carplay.ini, the project's folder, other CarPlay mods, and
     /// copies of /opt/conn/bin/Connectivity and libconn_carplay.so (the project's read-only "conn-pull"), checked against
     /// the patch table of conn-patch/gen_tab.py. Nothing is written to the head unit.
     /// </summary>
     public static class WiredCarPlay
     {
         public const string Repo = "bw0711/nbt-evo-wired-carplay";
-        public const string TestedFirmware = "NBTevo_N18032I";
+
+        /// <summary>"Tested cars" of the project's README (04c09a9, 31/12/2026). On the last two only patch w1 fits.</summary>
+        public static readonly string[] TestedFirmwares = { "NBTevo_N18032I", "NBTevo_U19384I", "NBTevo_Y22292I" };
+
+        public static string TestedText
+        {
+            get { return string.Join(", ", TestedFirmwares); }
+        }
+
         public const string CarPlayIni = "/var/opt/conn/carplay/carplay.ini";
         public const string Dir = "/var/opt/nbt-cp";
         public const string Connectivity = "/opt/conn/bin/Connectivity";

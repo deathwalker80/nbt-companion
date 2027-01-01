@@ -218,8 +218,8 @@ namespace NbtCompanion.UI
             }
             if (a.CarTag.Length > 0)
             {
-                sb.AppendLine(L.T("Release proposta: ", "Release offered: ") + a.CarTag + L.T(", l'ultima che l'autore da' per provata in auto. Le successive si vedono con \"Usa anche le pre-release\".",
-                    ", the last one the author reports as tried in a car. Later ones show with \"Also use pre-releases\"."));
+                sb.AppendLine(L.T("Release proposta: ", "Release offered: ") + a.CarTag + L.T(", l'ultima riportata in uso su auto. Le successive si vedono con \"Usa anche le pre-release\".",
+                    ", the last one reported in use in cars. Later ones show with \"Also use pre-releases\"."));
             }
             if (a.SigSuffix.Length > 0)
             {
